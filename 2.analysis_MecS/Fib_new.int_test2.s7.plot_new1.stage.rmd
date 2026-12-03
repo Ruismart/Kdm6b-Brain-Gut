@@ -1,0 +1,1539 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+              
+                 
+# plot new                
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+                  
+## load seurat obj                           
+                
+
+```{r}
+GEX.seur <- readRDS("./Fib_new.int_test2.sct_Anno.Pdgfra_only.rds")
+GEX.seur
+```
+
+
+```{r}
+#
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+
+new_CKO.s <- c("P07.CKO","P11.CKO","P14.CKO","P18.CKO",
+               "P07.CTL","P11.CTL","P14.CTL","P18.CTL"
+               )
+```
+
+
+
+```{r}
+#GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur), do.scale = T, do.center = T)
+#GEX.seur
+```
+
+
+```{r}
+color.A1 <- c(F0="#e5cc91",
+              F1="#79c2be",
+              #F2="#6E93D3",
+              #F3="#54AADB",
+              F4="#f1afa3",
+              F5="#c5a6d4",
+              F6="#286da8",
+              F7="#95cace",
+              SEMF="#00c19a"#,
+             # MF="#ffd6c2",
+             # SMC="#bd685b",
+             # Pericyte="#4d795e",
+             # Cycling="#d3a57f",
+             # LEC="#64A18D",
+             # BEC="#A9C78B",
+             # ICC="#CCAC02",
+             # Meso="#D5C76A"
+                   )
+color.st <- c(P00.WT="#c6e9fb",
+              P07.WT="#82c9f0",
+              P14.WT="#55d0ff",
+              P21.WT="#00acdf",
+              P28.WT="#0080bf")
+color.CKO <- c("#F4892F","#83BD9F")
+```
+
+
+```{r fig.height=6, fig.width=13.85}
+ppa.umap1 <- DimPlot(GEX.seur, label = T, label.size = 4.2, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1) + 
+DimPlot(GEX.seur, label = T, label.size = 2.95, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno2")
+
+ppa.umap1
+```
+
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = batch.new %in% c(new_WT))
+GEX.seur
+```
+
+
+```{r}
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur), do.scale = T, do.center = T)
+GEX.seur
+```
+
+
+```{r fig.height=6, fig.width=13.85}
+ppa.umap1s <- DimPlot(GEX.seur, label = T, label.size = 4.2, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1) + 
+DimPlot(GEX.seur, label = T, label.size = 2.95, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno2")
+
+ppa.umap1s
+```
+
+
+## test.new                
+
+
+```{r}
+test.new <- c("Cd81","Cd34","Col6a3","Col6a4",
+              "Col6a5","Col4a1","Col4a2","Col5a2",
+              "Col5a3","Col15a1","Col18a1","Aspn",
+              "Adamdec1","Fn1","Vcan","Bgn",
+              "Ereg","Igf1","Igfbp3","Ltbp1",
+              "Ltbp4","Tgfb2","Tgfb3","Bmp4")
+test.new
+```
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+
+```{r}
+length(test.new)
+```
+
+
+### violin Pdgfra+             
+
+```{r}
+pp.test.a <- list()
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[1]] <- VlnPlot(GEX.seur, 
+                          features = test.new[1],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[1]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[2]] <- VlnPlot(GEX.seur, 
+                          features = test.new[2],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[2]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[3]] <- VlnPlot(GEX.seur, 
+                          features = test.new[3],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[3]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[4]] <- VlnPlot(GEX.seur, 
+                          features = test.new[4],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[4]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[5]] <- VlnPlot(GEX.seur, 
+                          features = test.new[5],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[5]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[6]] <- VlnPlot(GEX.seur, 
+                          features = test.new[6],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[6]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[7]] <- VlnPlot(GEX.seur, 
+                          features = test.new[7],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[7]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[8]] <- VlnPlot(GEX.seur, 
+                          features = test.new[8],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[8]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[9]] <- VlnPlot(GEX.seur, 
+                          features = test.new[9],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[9]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[10]] <- VlnPlot(GEX.seur, 
+                          features = test.new[10],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[10]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[11]] <- VlnPlot(GEX.seur, 
+                          features = test.new[11],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[11]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[12]] <- VlnPlot(GEX.seur, 
+                          features = test.new[12],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[12]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[13]] <- VlnPlot(GEX.seur, 
+                          features = test.new[13],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[13]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[14]] <- VlnPlot(GEX.seur, 
+                          features = test.new[14],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[14]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[15]] <- VlnPlot(GEX.seur, 
+                          features = test.new[15],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[15]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[16]] <- VlnPlot(GEX.seur, 
+                          features = test.new[16],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[16]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[17]] <- VlnPlot(GEX.seur, 
+                          features = test.new[17],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[17]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[18]] <- VlnPlot(GEX.seur, 
+                          features = test.new[18],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[18]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[19]] <- VlnPlot(GEX.seur, 
+                          features = test.new[19],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[19]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[20]] <- VlnPlot(GEX.seur, 
+                          features = test.new[20],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[20]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[21]] <- VlnPlot(GEX.seur, 
+                          features = test.new[21],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[21]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[22]] <- VlnPlot(GEX.seur, 
+                          features = test.new[22],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[22]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[23]] <- VlnPlot(GEX.seur, 
+                          features = test.new[23],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[23]]
+```
+
+
+```{r fig.height=3.6, fig.width=6, message=FALSE, warning=FALSE}
+pp.test.a[[24]] <- VlnPlot(GEX.seur, 
+                          features = test.new[24],group.by = "batch.new", assay = "RNA", pt.size = 0, cols = color.st) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.a[[24]]
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+for(ii in 1:24){
+  if(ii <= 9){
+    jj <- paste0(0,ii)
+  }else{
+    jj <- ii
+  }
+  
+  ggsave(paste0("./figure0509/vlnnew.stage/vln.stage.Pdgfra.",jj,".",test.new[ii],".pdf"),
+         width = 6,height = 3.6,
+         plot = pp.test.a[[ii]])
+  
+  
+}
+```
+
+
+
+### violin F0,F1,F4             
+
+
+```{r}
+test.seur <- subset(GEX.seur, subset = Anno1 %in% c("F0","F1","F4"))
+test.seur
+```
+
+
+```{r paged.print=FALSE}
+test.seur@meta.data[1:5,]
+```
+
+
+```{r}
+#
+test.seur$cnt <- factor(as.character(test.seur$batch.new),
+                       levels = new_WT)
+```
+
+```{r}
+test.seur$Anno_cnt <- factor(paste0(as.character(test.seur$Anno1),
+                                   ".",
+                                   as.character(test.seur$cnt)),
+                            levels = c(paste0("F0.",new_WT),
+                                       paste0("F1.",new_WT),
+                                       paste0("F4.",new_WT)))
+```
+
+
+
+```{r}
+pp.test.b <- list()
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[1]] <- VlnPlot(test.seur, 
+                          features = test.new[1],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[1]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[2]] <- VlnPlot(test.seur, 
+                          features = test.new[2],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[2]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[3]] <- VlnPlot(test.seur, 
+                          features = test.new[3],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[3]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[4]] <- VlnPlot(test.seur, 
+                          features = test.new[4],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[4]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[5]] <- VlnPlot(test.seur, 
+                          features = test.new[5],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[5]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[6]] <- VlnPlot(test.seur, 
+                          features = test.new[6],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[6]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[7]] <- VlnPlot(test.seur, 
+                          features = test.new[7],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[7]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[8]] <- VlnPlot(test.seur, 
+                          features = test.new[8],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[8]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[9]] <- VlnPlot(test.seur, 
+                          features = test.new[9],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[9]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[10]] <- VlnPlot(test.seur, 
+                          features = test.new[10],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[10]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[11]] <- VlnPlot(test.seur, 
+                          features = test.new[11],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[11]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[12]] <- VlnPlot(test.seur, 
+                          features = test.new[12],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[12]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[13]] <- VlnPlot(test.seur, 
+                          features = test.new[13],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[13]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[14]] <- VlnPlot(test.seur, 
+                          features = test.new[14],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[14]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[15]] <- VlnPlot(test.seur, 
+                          features = test.new[15],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[15]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[16]] <- VlnPlot(test.seur, 
+                          features = test.new[16],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[16]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[17]] <- VlnPlot(test.seur, 
+                          features = test.new[17],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[17]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[18]] <- VlnPlot(test.seur, 
+                          features = test.new[18],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[18]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[19]] <- VlnPlot(test.seur, 
+                          features = test.new[19],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[19]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[20]] <- VlnPlot(test.seur, 
+                          features = test.new[20],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[20]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[21]] <- VlnPlot(test.seur, 
+                          features = test.new[21],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[21]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[22]] <- VlnPlot(test.seur, 
+                          features = test.new[22],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[22]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[23]] <- VlnPlot(test.seur, 
+                          features = test.new[23],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[23]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.b[[24]] <- VlnPlot(test.seur, 
+                          features = test.new[24],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.b[[24]]
+```
+
+
+```{r eval=FALSE, include=FALSE}
+for(ii in 1:24){
+  if(ii <= 9){
+    jj <- paste0(0,ii)
+  }else{
+    jj <- ii
+  }
+  
+  ggsave(paste0("./figure0509/vlnnew.stage.split/vln.stage.F0F1F4.",jj,".",test.new[ii],".pdf"),
+         width = 7.5,height = 3.6,
+         plot = pp.test.b[[ii]])
+  
+  
+}
+```
+
+
+
+## test new            
+
+```{r}
+test.nn <- c("Ackr4","Rspo2","Rspo3","Col8a1",
+             "Grem1","Sox4","Piezo2","Prss35",
+             "Edil3","Ly6h","Sptssb","Mex3a",
+             "Pdgfrl","Spon1","Pcolce","Adh1",
+             "Fam180a","Cpxm1","Sema3b","Prlr",
+             "Cpz","Hpgd","Cilp","Art4")
+```
+
+
+
+```{r}
+pp.test.n <- list()
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[1]] <- VlnPlot(test.seur, 
+                          features = test.nn[1],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[1]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[2]] <- VlnPlot(test.seur, 
+                          features = test.nn[2],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[2]]
+```
+
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[3]] <- VlnPlot(test.seur, 
+                          features = test.nn[3],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[3]]
+```
+
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[4]] <- VlnPlot(test.seur, 
+                          features = test.nn[4],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[4]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[5]] <- VlnPlot(test.seur, 
+                          features = test.nn[5],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[5]]
+```
+
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[6]] <- VlnPlot(test.seur, 
+                          features = test.nn[6],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[6]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[7]] <- VlnPlot(test.seur, 
+                          features = test.nn[7],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[7]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[8]] <- VlnPlot(test.seur, 
+                          features = test.nn[8],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[8]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[9]] <- VlnPlot(test.seur, 
+                          features = test.nn[9],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[9]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[10]] <- VlnPlot(test.seur, 
+                          features = test.nn[10],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[10]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[11]] <- VlnPlot(test.seur, 
+                          features = test.nn[11],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[11]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[12]] <- VlnPlot(test.seur, 
+                          features = test.nn[12],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[12]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[13]] <- VlnPlot(test.seur, 
+                          features = test.nn[13],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[13]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[14]] <- VlnPlot(test.seur, 
+                          features = test.nn[14],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[14]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[15]] <- VlnPlot(test.seur, 
+                          features = test.nn[15],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[15]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[16]] <- VlnPlot(test.seur, 
+                          features = test.nn[16],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[16]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[17]] <- VlnPlot(test.seur, 
+                          features = test.nn[17],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[17]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[18]] <- VlnPlot(test.seur, 
+                          features = test.nn[18],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[18]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[19]] <- VlnPlot(test.seur, 
+                          features = test.nn[19],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[19]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[20]] <- VlnPlot(test.seur, 
+                          features = test.nn[20],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[20]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[21]] <- VlnPlot(test.seur, 
+                          features = test.nn[21],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[21]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[22]] <- VlnPlot(test.seur, 
+                          features = test.nn[22],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[22]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[23]] <- VlnPlot(test.seur, 
+                          features = test.nn[23],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[23]]
+```
+
+
+```{r fig.height=3.6, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.test.n[[24]] <- VlnPlot(test.seur, 
+                          features = test.nn[24],group.by = "Anno_cnt", assay = "RNA", pt.size = 0, cols = rep(as.vector(color.st),3) ) &
+  geom_jitter(alpha=0.25, shape=16, width = 0.16 ,size = 0.16)  &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.24, size=0.1, alpha=0.35) &
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp.test.n[[24]]
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+for(ii in 1:24){
+  if(ii <= 9){
+    jj <- paste0(0,ii)
+  }else{
+    jj <- ii
+  }
+  
+  ggsave(paste0("./figure0512/vln.stage.F0F1F4.",jj,".",test.nn[ii],".pdf"),
+         width = 7.5,height = 3.6,
+         plot = pp.test.n[[ii]])
+  
+  
+}
+```
+
+

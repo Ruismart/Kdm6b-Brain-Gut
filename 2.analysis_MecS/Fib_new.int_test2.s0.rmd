@@ -1,0 +1,767 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# MesC integration               
+                  
+
+batches of mesenchymal/stromal cells                
+          
+20220704 Age-Stromal  P00/07/14/21/28  WTx2                 
+              
+also add old CTL/CKO       
+              
+20251020 CTL/CKO  P07/14/21(two batches)                                 
+             
+             
+test0: just for exploration, to make sure what could be done for next modification                         
+test1: trying several parameter modifications, check the results         
+test2: remove P06/P21-CKO/CTL after integration for low-quality and large gap to stage-stage WT samples            
+              
+           
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load seurat obj               
+          
+     
+```{r}
+merged.list <- list(WT=readRDS("J:/projects_local/projects/20220928_10x_ZXR/integration_stromal/rerun1_stage_0704data/ageStromal.SCT_sort.rds"),
+                    
+                    P11=readRDS("J:/projects_local/projects/20220928_10x_ZXR/integration_stromal/rerun2_P11_0707data/P11Stromal.SCT_sort.rds"),
+                    P18=readRDS("J:/projects_local/projects/20220928_10x_ZXR/integration_stromal/rerun3_P18_0928data/P18Stromal.SCT_sort.rds"),
+                    
+                    P21=readRDS("I:/Shared_win/projects/20251020_10x_ZXR/analysis_plus.Fib_P21/GEX0203.P21.pure.rds"),
+                    P14=readRDS("I:/Shared_win/projects/20251020_10x_ZXR/analysis_plus.Fib_P14/GEX0203.P14.pure.rds"))
+
+
+DefaultAssay(merged.list$WT) <- "RNA"
+DefaultAssay(merged.list$P11) <- "RNA"
+DefaultAssay(merged.list$P18) <- "RNA"
+DefaultAssay(merged.list$P21) <- "RNA"
+DefaultAssay(merged.list$P14) <- "RNA"
+
+merged.list
+```
+
+
+### meta.data mod           
+     
+
+```{r paged.print=FALSE}
+merged.list$WT@meta.data[,grep("Score|Phase|snn|clusters|pANN|Doublet|SCT|Tc|rep",colnames(merged.list$WT@meta.data), value = T)] <- NULL
+
+merged.list$WT@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$WT@meta.data$batch))
+
+merged.list$WT@meta.data$replicate <- paste0("rep",
+                                             as.vector(unlist(sapply(as.character(merged.list$WT@meta.data$FB.info), function(x){
+                                                                         strsplit(x, split = ".", fixed = TRUE)[[1]][2]
+                                                      }))))
+merged.list$WT@meta.data$replicate <- gsub("WT","",as.character(merged.list$WT@meta.data$replicate))
+
+
+merged.list$WT@meta.data$orig.ident <- "Fib_WT"
+
+head(merged.list$WT@meta.data)
+```
+
+```{r}
+table(merged.list$WT@meta.data[,c("batch","replicate")])
+```
+
+
+```{r paged.print=FALSE}
+merged.list$P21@meta.data[,grep("Score|Phase|snn|clusters|pANN|Doublet|SCT|Tc",colnames(merged.list$P21@meta.data), value = T)] <- NULL
+
+merged.list$P21@meta.data$batch <- gsub(".1$|.2$|.3$|.C1$|.C2$|.C3$","",as.character(merged.list$P21@meta.data$FB.info))
+merged.list$P21@meta.data$batch <- gsub("P06","P07",merged.list$P21@meta.data$batch)
+merged.list$P21@meta.data$stage <- gsub(".CTL$|.CKO$","",merged.list$P21@meta.data$batch)
+
+merged.list$P21@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$P21@meta.data$batch))
+
+
+merged.list$P21@meta.data$replicate <- gsub("P21.|P06.","",as.character(merged.list$P21@meta.data$FB.info))
+merged.list$P21@meta.data$replicate <- gsub(".C1",".3",merged.list$P21@meta.data$replicate)
+merged.list$P21@meta.data$replicate <- gsub(".C2",".4",merged.list$P21@meta.data$replicate)
+
+merged.list$P21@meta.data$replicate <- gsub("CTL.","rep",merged.list$P21@meta.data$replicate)
+merged.list$P21@meta.data$replicate <- gsub("CKO.","rep",merged.list$P21@meta.data$replicate)
+
+head(merged.list$P21@meta.data)
+```
+
+```{r}
+table(merged.list$P21@meta.data[,c("batch","replicate")])
+```
+
+
+
+```{r paged.print=FALSE}
+merged.list$P14@meta.data[,grep("Score|Phase|snn|clusters|pANN|Doublet|SCT|Tc|cnt",colnames(merged.list$P14@meta.data), value = T)] <- NULL
+
+merged.list$P14@meta.data$batch <- gsub(".1$|.2$|.3$","",as.character(merged.list$P14@meta.data$FB.info))
+merged.list$P14@meta.data$stage <- gsub(".CTL$|.CKO$","",merged.list$P14@meta.data$batch)
+
+merged.list$P14@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$P14@meta.data$batch))
+
+merged.list$P14@meta.data$replicate <- gsub("P14.|P07.","",as.character(merged.list$P14@meta.data$FB.info))
+
+merged.list$P14@meta.data$replicate <- gsub("CTL.","rep",merged.list$P14@meta.data$replicate)
+merged.list$P14@meta.data$replicate <- gsub("CKO.","rep",merged.list$P14@meta.data$replicate)
+
+head(merged.list$P14@meta.data)
+```
+
+```{r}
+table(merged.list$P14@meta.data[,c("batch","replicate")])
+```
+
+
+```{r paged.print=FALSE}
+merged.list$P18@meta.data[,grep("Score|Phase|snn|clusters|pANN|Doublet|SCT|Tc|cnt|rep",colnames(merged.list$P18@meta.data), value = T)] <- NULL
+
+merged.list$P18@meta.data$batch <- gsub("1$|2$|3$","",as.character(merged.list$P18@meta.data$FB.info))
+merged.list$P18@meta.data$stage <- gsub(".CTL$|.CKO$","",merged.list$P18@meta.data$batch)
+
+merged.list$P18@meta.data$condition <- gsub("P18.","",as.character(merged.list$P18@meta.data$batch))
+
+merged.list$P18@meta.data$replicate <- gsub("P18.","",as.character(merged.list$P18@meta.data$FB.info))
+
+merged.list$P18@meta.data$replicate <- gsub("CTL","rep",merged.list$P18@meta.data$replicate)
+merged.list$P18@meta.data$replicate <- gsub("CKO","rep",merged.list$P18@meta.data$replicate)
+
+merged.list$P18@meta.data$orig.ident <- "Fib_P18"
+
+head(merged.list$P18@meta.data)
+```
+
+
+```{r}
+table(merged.list$P18@meta.data[,c("batch","replicate")])
+```
+
+
+
+```{r paged.print=FALSE}
+merged.list$P11@meta.data[,grep("Score|Phase|snn|clusters|pANN|Doublet|SCT|Tc|cnt|rep",colnames(merged.list$P11@meta.data), value = T)] <- NULL
+
+merged.list$P11@meta.data$batch <- gsub("1$|2$|3$","",as.character(merged.list$P11@meta.data$FB.info))
+merged.list$P11@meta.data$stage <- gsub(".CTL$|.CKO$","",merged.list$P11@meta.data$batch)
+
+merged.list$P11@meta.data$condition <- gsub("P11.","",as.character(merged.list$P11@meta.data$batch))
+
+merged.list$P11@meta.data$replicate <- gsub("P11.","",as.character(merged.list$P11@meta.data$FB.info))
+
+merged.list$P11@meta.data$replicate <- gsub("CTL","rep",merged.list$P11@meta.data$replicate)
+merged.list$P11@meta.data$replicate <- gsub("CKO","rep",merged.list$P11@meta.data$replicate)
+
+merged.list$P11@meta.data$orig.ident <- "Fib_P11"
+
+head(merged.list$P11@meta.data)
+```
+
+
+```{r}
+table(merged.list$P11@meta.data[,c("batch","replicate")])
+```
+
+
+
+### merge         
+
+
+```{r message=FALSE, warning=FALSE}
+all.batch.merged <- merge(merged.list[[1]],
+                          merged.list[2:length(merged.list)],
+                         merge.data=T)
+all.batch.merged
+```
+
+```{r}
+rm(merged.list)
+gc()
+```
+
+```{r}
+unique(all.batch.merged$stage)
+```
+
+
+```{r paged.print=FALSE}
+all.batch.merged@meta.data %>% head()
+```
+
+
+```{r}
+batch.info <- sort(unique(all.batch.merged$batch))
+batch.info
+```
+
+```{r}
+unique(all.batch.merged$replicate)
+```
+
+
+```{r}
+all.batch.merged$batch <- factor(all.batch.merged$batch,
+                                 levels = batch.info)
+
+table(all.batch.merged@meta.data[,c("batch","replicate")])
+```
+
+
+
+```{r}
+data.info <- sort(unique(all.batch.merged$orig.ident))[c(5,1:4)]
+data.info
+```
+
+
+```{r}
+all.batch.merged$orig.ident <- factor(as.character(all.batch.merged$orig.ident),
+                                      levels = data.info)
+head(all.batch.merged$orig.ident)
+```
+
+
+```{r}
+table(all.batch.merged@meta.data[,c("orig.ident","batch")])
+```
+
+
+
+```{r}
+#
+#Idents(all.batch.merged) <- "orig.ident"
+
+Idents(all.batch.merged) <- "batch"
+```
+
+
+```{r}
+head(all.batch.merged@active.ident)
+```
+
+```{r}
+gc()
+```
+
+```{r}
+DefaultAssay(all.batch.merged) <- "RNA"
+all.batch.merged
+```
+
+
+## integration            
+
+
+```{r}
+batchcor.seu.list <- list()
+
+for(ttt in batch.info){
+  ttt.seu <- subset(all.batch.merged, subset= batch == ttt)
+  Idents(ttt.seu) <- "replicate"
+  ttt.seu <- SCTransform(ttt.seu, variable.features.n = 3000, vst.flavor="v2",
+                         return.only.var.genes = FALSE)
+  batchcor.seu.list[[ttt]] <- ttt.seu
+}
+```
+
+
+```{r}
+batchcor.seu.list
+```
+
+
+```{r}
+gc()
+```
+
+
+```{r}
+rm(ttt.seu)
+rm(all.batch.merged)
+gc()
+```
+
+
+### variable features         
+
+
+```{r eval=FALSE, include=FALSE}
+options(max.print = 5000000)
+```
+
+
+
+```{r}
+features.raw <- SelectIntegrationFeatures(object.list = batchcor.seu.list, nfeatures = 3000)
+head(features.raw,300)
+```
+
+```{r}
+DIG <- grep(paste0("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|",
+                   "^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^Egr|^Isg|^Stat|^Ifi|-ps|^H2-|",
+                   "^AA|^AC|^AI|^AU|^AW|^AY|^BB|^BC|^D1|^D6|^Gm|^Hist|^Lars|Sor$|Rik$|Rik2$|^tdT|EGFP$"),
+            features.raw,value = T)
+
+# Sex-related genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+
+```{r}
+DIG
+```
+
+```{r}
+CC_gene
+```
+
+
+```{r}
+features.filt <- setdiff(features.raw, c(DIG,CC_gene,SRG))
+length(features.filt)
+head(features.filt,300)
+```
+
+
+```{r}
+SRG %in% features.raw
+SRG %in% features.filt
+```
+
+```{r}
+length(features.raw)
+length(features.filt)
+```
+
+
+### Anchors        
+
+
+```{r}
+all.anchors <- FindIntegrationAnchors(object.list = batchcor.seu.list,
+                                      dims = 1:50,
+                                      anchor.features = features.filt)
+```
+
+
+```{r}
+rm(batchcor.seu.list)
+gc()
+```
+
+
+```{r}
+all.anchors
+```
+
+```{r}
+#saveRDS(all.anchors, "all.anchors.tmp370.rds")
+#all.anchors <- readRDS("./all.anchors.tmp370.rds")
+#all.anchors
+```
+
+
+
+```{r}
+all.anchors <- IntegrateData(anchorset = all.anchors, dims = 1:50)
+```
+
+
+### integrated         
+
+
+```{r}
+all.anchors
+```
+
+```{r}
+gc()
+```
+
+#### clustering               
+
+```{r}
+all.anchors <- ScaleData(object = all.anchors, verbose = TRUE, 
+                         vars.to.regress = c("percent.mt","percent.rb","nCount_RNA","batch"))
+```
+
+```{r}
+gc()
+```
+
+```{r}
+length(all.anchors@assays$integrated@var.features)
+```
+
+```{r}
+all.anchors <- RunPCA(all.anchors, do.print = TRUE,
+                      features = all.anchors@assays$integrated@var.features,
+                      seed.use = 133,
+                      npcs = 100,
+                      #ndims.print = 1,
+                      verbose = T)
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=18}
+DimHeatmap(all.anchors, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+```{r}
+ElbowPlot(all.anchors, ndims = 100)
+```
+
+```{r}
+ElbowPlot(all.anchors, ndims = 50)
+```
+
+
+```{r}
+DefaultAssay(all.anchors) <- "integrated"
+#PCsct <- 1:36
+
+PCsct <- 1:50
+```
+
+
+```{r}
+all.anchors <- FindNeighbors(all.anchors, k.param = 20, dims = PCsct, compute.SNN = T, reduction = 'pca', verbose = T)
+all.anchors <- FindClusters(all.anchors, dims.use = PCsct, algorithm = 1, save.SNN =T, resolution = 2, reduction = 'pca', verbose = T)
+```
+
+
+```{r}
+#all.anchors <- RunTSNE(object = all.anchors, assay = "integrated", seed.use = 128, dims = PCsct, complexity=100)
+all.anchors <- RunUMAP(object = all.anchors, assay = "integrated", seed.use = 666, dims = PCsct, n.neighbors = 20, min.dist = 0.25)
+```
+
+
+```{r include=FALSE}
+#saveRDS(all.anchors, "./Stromal_all.sct202602.rds")
+#all.anchors <- readRDS("./Stromal_all.sct202602.rds")
+DefaultAssay(all.anchors) <- "integrated"
+```
+
+
+```{r fig.width=15.1, fig.height=6}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "batch") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+
+
+### check         
+
+
+```{r}
+unique(all.anchors$stage)
+```
+
+```{r}
+sort(unique(all.anchors$batch))
+
+#all.anchors$batch[1:5]
+```
+
+
+
+```{r}
+all.anchors$batch <- factor(as.character(all.anchors$batch),
+                            levels = sort(unique(all.anchors$batch)))
+
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+new_CKO <- c("P07.CKO","P11.CKO","P14.CKO","P18.CKO","P21.CKO",
+            "P07.CTL","P11.CTL","P14.CTL","P18.CTL","P21.CTL"
+            )
+all.anchors$batch_new <- factor(all.anchors$batch,
+                                levels = c(new_WT,new_CKO))
+
+all.anchors$stage <- factor(all.anchors$stage)
+```
+
+
+```{r}
+head(all.anchors$stage)
+head(all.anchors$batch)
+head(all.anchors$batch_new)
+```
+
+
+```{r paged.print=FALSE}
+head(all.anchors@meta.data)
+```
+
+
+```{r fig.width=15.1, fig.height=6}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "batch") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+
+```{r fig.height=4.2, fig.width=16.575}
+pp.umap.check1 <- DimPlot(subset(all.anchors, subset = batch %in% new_WT), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "batch_new", ncol = 5)
+pp.umap.check1
+```
+
+
+```{r fig.height=7.3, fig.width=16.575}
+pp.umap.check2 <- DimPlot(subset(all.anchors, subset = batch %in% new_CKO), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "batch_new", ncol = 5)
+pp.umap.check2
+```
+
+
+```{r fig.height=4.2, fig.width=16.215}
+pp.umap.check1s <- DimPlot(subset(all.anchors, subset = batch %in% new_WT), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "replicate", split.by = "batch_new", ncol = 5)
+pp.umap.check1s
+```
+
+
+```{r fig.height=7.3, fig.width=16.215}
+pp.umap.check2s <- DimPlot(subset(all.anchors, subset = batch %in% new_CKO), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "replicate", split.by = "batch_new", ncol = 5)
+pp.umap.check2s
+```
+
+
+```{r}
+check.m2 <- as.vector(unlist(read.table("E:/Rstudio_analysis/202504_Kdm6bBrainGut/stroma_new/figure202504/markerlist.20240314mod.txt")))
+check.m2
+```
+
+```{r fig.height=8.1, fig.width=16.8, message=FALSE, warning=FALSE}
+DotPlot(all.anchors, features = c(check.m2,
+                               c("Ptprc","C1qa","Tubb3","Snap25","Plp1","Sox10")), 
+        group.by = "seurat_clusters", assay = "SCT",
+        #cols = c("midnightblue","darkorange1")
+        ) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours  = colors.Immunity#,limits=c(-2.5,2.5)
+                        ) + labs(title="")
+
+```
+
+
+```{r}
+all.anchors$sort_clusters <- factor(as.character(all.anchors$seurat_clusters),
+                                    levels = c(13,0,    # F0   c0, F0 -> F1
+                                               1,15,31,37,4,22,  # F1, c26 ?-> c15, c22 Grem1(lo) c13/22 -> F4 ?
+                                               29,       # F2
+                                               28,       # F3
+                                               10,2,3,5,6,  # F4
+                                               11,       # F5
+                                               
+                                               26,7,19,32, 8,23,    # F6  c8/23 ?-> Pericyte
+                                               
+                                               12,33,   # F7
+                                               25,        # SEMF
+                                               18,24,       # MF       F4/5 ?-> c18  MF1/2 could be MM/LPM
+                                               27, 9,   # SMC
+                                               20, 14,   # Pericyte
+                                               17, 30,    # Cycling
+                                               21,     # LEC
+                                               16,36,     # BEC
+                                               34,   # ICC         could be separated as two Kit+, one is so-called SMF
+                                               35     # Meso
+                                               ))
+```
+
+
+
+```{r fig.height=8.1, fig.width=16.8, message=FALSE, warning=FALSE}
+DotPlot(all.anchors, features = c(check.m2#,
+                               #c("Ptprc","C1qa","Tubb3","Snap25","Plp1","Sox10")
+                               ), 
+        group.by = "sort_clusters", assay = "SCT",
+        #cols = c("midnightblue","darkorange1")
+        ) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours  = colors.Immunity#,limits=c(-2.5,2.5)
+                        ) + labs(title="")
+
+```
+
+
+```{r}
+test.table <- table(data.frame(all.anchors@meta.data[,c("batch","sort_clusters")]))[,]
+test.table
+```
+
+
+```{r fig.width=13.5, fig.height=7.5}
+cowplot::plot_grid(
+pheatmap::pheatmap(test.table,
+                   main = "Cell Count",silent = T, legend = F,
+                   gaps_row = c(1,3,4,6,8,9,11,13,14),
+                   #gaps_col = c(7,12,22,23,25,28),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+
+pheatmap::pheatmap(100*rowRatio(test.table),
+                   main = "Cell Ratio per sample(/rowSum)",silent = T, legend = F,
+                   gaps_row = c(1,3,4,6,8,9,11,13,14),
+                   #gaps_col = c(7,12,22,23,25,28),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.2f")$gtable,
+ncol = 1)
+```
+
+
+```{r}
+DefaultAssay(all.anchors) <- "SCT"
+all.anchors
+```
+
+
+
+## test markers           
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(all.anchors) <- "sort_clusters"
+
+#all.anchors <- PrepSCTFindMarkers(all.anchors, assay = "SCT")
+```
+
+
+```{r}
+#saveRDS(all.anchors, "./Fib_new.int_test2.202604.a.processed.rds")
+all.anchors <- readRDS("./Fib_new.int_test2.202604.a.processed.rds")
+all.anchors
+```
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+##
+#GEX.markers.pre <- FindAllMarkers(all.anchors, only.pos = TRUE, min.pct = 0.05,
+#                                  assay = "SCT",
+#                                  test.use = "MAST",
+#                                  logfc.threshold = 0.1)
+GEX.markers.pre <- read.table("Fib_new.markers20260412.SCT_sort.csv", header = TRUE, sep = ",")
+#GEX.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(GEX.markers.pre, 
+            "Fib_new.markers20260412.SCT_sort.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+
+
+```{r}
+GEX.markers.pre$cluster <- factor(as.character(GEX.markers.pre$cluster),
+                          levels = levels(all.anchors$sort_clusters))
+
+markers.pre_t60 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.001 & gene %in% grep("Rps|Rpl|mt-|Hsp",gene,invert = T,value = T)) %>%
+                   top_n(n = 60, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t120 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.001 & gene %in% grep("Rps|Rpl|mt-|Hsp",gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r}
+length(markers.pre_t60)
+length(markers.pre_t120)
+```
+
+
+```{r}
+nnn=1673
+
+nnn/60
+nnn/64
+```
+
+
+
+```{r eval=FALSE, fig.height=13.4, fig.width=9.6, message=FALSE, warning=FALSE, include=FALSE}
+
+pp.markers.t120 <- list()
+
+for(i in 1:28){
+pp.markers.t120[[i]] <- DotPlot(all.anchors, features = rev(markers.pre_t120[(60*i-59):(60*i)]), assay = "SCT", group.by = "sort_clusters")  + coord_flip() + 
+           theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+}
+
+pp.markers.t120
+```
+
+
+```{r eval=FALSE, include=FALSE}
+for(ii in 1:28){
+  if(ii < 10){
+    jj <- paste0("0",ii)
+  }else{
+    jj <- ii
+  }
+  
+  
+png(filename = paste0("top.markers/sort_initial.top120/sort_initial.top120.",jj,".png"),
+    width = 780, height = 885, units = "px", type = "cairo")
+
+print(pp.markers.t120[[ii]])
+
+dev.off()
+  
+}
+```
+
+
+```{r eval=FALSE, fig.height=4, fig.width=12, include=FALSE}
+VlnPlot(Fib.seur, features = "Galnt15", group.by = "batch", assay = "RNA") + NoLegend()
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
