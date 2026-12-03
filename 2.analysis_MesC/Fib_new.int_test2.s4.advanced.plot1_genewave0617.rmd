@@ -1,0 +1,219 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+              
+                 
+# Fib adv                
+             
+             
+202604 new                      
+                    
+                          
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+```{r include=FALSE}
+color.test <- colorRampPalette(
+    c(
+      "#03047F", # deep blue
+      "white",
+      "#CC2627"  # deep red
+    )
+  )(100)
+
+## color for publishment
+# Cell2020     
+material.heat = function(n){
+  colorRampPalette(
+    c(
+      "#283593", # indigo 800
+      "#3F51B5", # indigo
+      "#2196F3", # blue
+      "#00BCD4", # cyan
+      "#4CAF50", # green
+      "#8BC34A", # light green
+      "#CDDC39", # lime
+      "#FFEB3B", # yellow
+      "#FFC107", # amber
+      "#FF9800", # orange
+      "#FF5722"  # deep orange
+    )
+  )(n)
+}
+
+# Immunity2019, na gray
+colors.Immunity <-c("#191970","#121285","#0C0C9A","#0707B0",
+                    "#0101C5","#0014CF","#0033D3","#0053D8",
+                    "#0072DD","#0092E1","#00B2E6","#00D1EB",
+                    "#23E8CD","#7AF17B","#D2FA29","#FFEB00",
+                    "#FFC300","#FF9B00","#FF8400","#FF7800",
+                    "#FF6B00","#FF5F00","#FF5300","#FF4700",
+                    "#F73B00","#EF2E00","#E62300","#DD1700",
+                    "#D50B00","#CD0000")
+
+# NatNeur2021, sc-neurons
+color.ref <- c("#8AB6CE","#678BB1","#3975C1","#4CC1BD",
+               "#C03778","#97BA59","#DFAB16","#BF7E6B",
+               "#D46B35","#BDAE8D","#BD66C4","#2BA956",
+               "#FF8080","#FF8080","#FF8080","#FF0000")
+
+color.scale <- RColorBrewer::brewer.pal(9, "YlOrRd")
+color.new <- scales::gradient_n_pal(color.scale)(seq(0,1,length.out = 50))
+
+```
+
+
+## plot new                    
+
+
+```{r paged.print=FALSE}
+scale.pt2 <- read.csv("./Trajectory/genewave/genewave_matrix.bin_movingwindow.scaled.sortby_DEGpadj.csv",row.names = 1, check.names = F)
+
+dim(scale.pt2)
+scale.pt2[1:5,1:6]
+```
+
+
+```{r}
+# manually select some time point
+#
+x.t <- c("-4.975","0.05","3.008","5.01","6.969","10.05","14.048","21.05","27.999")
+
+label.new.x <- colnames(scale.pt2)
+label.new.x[!(label.new.x %in% x.t)] <- ""
+label.new.x[label.new.x %in% x.t] <- round(as.numeric(label.new.x[label.new.x %in% x.t]),1)
+```
+
+
+
+```{r}
+# custom labeling markers
+labeltest <- as.vector(unlist(read.table("./Trajectory/genewave/label.test.txt")))
+labeltest
+```
+
+
+
+```{r}
+label.new <- rownames(scale.pt2)
+label.new[!(label.new %in% labeltest)] <- ""
+label.new
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = colors.Immunity)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = material.heat(100))
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.new)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+write.table(label.new, "../../20260617.heatmap_correction/Fib_new1/genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.withlabel.txt", 
+            col.names = F, row.names = F, quote = F)
+write.table(label.new[label.new!=""], "../../20260617.heatmap_correction/Fib_new1/genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.withlabel.s.txt", 
+            col.names = F, row.names = F, quote = F)
+
+#
+pdf("../../20260617.heatmap_correction/Fib_new1//genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.withlabel.1.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+dev.off()
+#
+pdf("../../20260617.heatmap_correction/Fib_new1//genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.withlabel.2.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = colors.Immunity)
+dev.off()
+#
+pdf("../../20260617.heatmap_correction/Fib_new1//genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.withlabel.3.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = material.heat(100))
+dev.off()
+#
+pdf("../../20260617.heatmap_correction/Fib_new1//genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.withlabel.4.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.new)
+dev.off()
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

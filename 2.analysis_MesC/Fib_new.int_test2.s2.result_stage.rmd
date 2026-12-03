@@ -1,0 +1,2613 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# MesC integration             
+             
+               
+result of stage-WT                  
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load seurat obj       
+
+          
+```{r}
+GEX.seur <- readRDS("./Fib_new.int_test2.sct_Anno.rds")
+GEX.seur
+```
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+
+```{r}
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+new_CKO.s <- c("P07.CKO","P11.CKO","P14.CKO","P18.CKO",
+               "P07.CTL","P11.CTL","P14.CTL","P18.CTL"
+               )
+```
+
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = batch_new %in% c(new_WT))
+GEX.seur
+```
+
+
+## figures               
+
+
+### UMAP        
+
+
+```{r}
+color.A1 <- c(F0="#e5cc91",
+              F1="#79c2be",
+              F2="#6E93D3",
+              F3="#54AADB",
+              F4="#f1afa3",
+              F5="#c5a6d4",
+              F6="#286da8",
+              F7="#95cace",
+              SEMF="#00c19a",
+              MF="#ffd6c2",
+              SMC="#bd685b",
+              Pericyte="#4d795e",
+              Cycling="#d3a57f",
+              LEC="#64A18D",
+              BEC="#A9C78B",
+              ICC="#CCAC02",
+              Meso="#D5C76A"
+                   )
+
+color.st <- c(P00="#c6e9fb",
+                   P07="#82c9f0",
+                   P14="#55d0ff",
+                   P21="#00acdf",
+                   P28="#0080bf")
+
+```
+
+
+
+```{r fig.width=13.45, fig.height=6}
+pp.umap1 <- DimPlot(GEX.seur, label = T, label.size = 4.2, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1) +
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "stage", cols = color.st)
+
+pp.umap1
+```
+
+
+```{r fig.width=11.5, fig.height=3.425}
+pp.feat <- FeaturePlot(GEX.seur, features = c("Pdgfra","Cd81","Cd34"),ncol = 3, cols = c("lightgrey","red"))
+pp.feat
+```
+
+
+```{r fig.width=11.5, fig.height=3.425}
+pp.feat2 <- FeaturePlot(GEX.seur, features = c("Ereg","Ltbp1","Col6a5"),ncol = 3, cols = c("lightgrey","red"))
+pp.feat2
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("./figure0415/Stage/Stage.umap.Anno1_stage.pdf",
+       width = 13.45,height = 6,
+       plot = pp.umap1)
+
+ggsave("./figure0415/Stage/Stage.Fib_features.pdf",
+       width = 11.5,height = 3.425,
+       plot = pp.feat)
+ggsave("./figure0415/Stage/Stage.Fib_features2.pdf",
+       width = 11.5,height = 3.425,
+       plot = pp.feat2)
+```
+
+
+### Dotplot          
+
+
+```{r}
+check.m2 <- as.vector(unlist(read.table("E:/Rstudio_analysis/202504_Kdm6bBrainGut/stroma_new/figure202504/markerlist.20240314mod.txt")))
+check.m2
+```
+
+
+```{r fig.height=8.55, fig.width=23.05, message=FALSE, warning=FALSE}
+# 
+marker.newlist <- list(Fib=c("Pdgfra"),
+                       F0=c("Sox4","Edil3","Prss35","Mex3a","Ly6h","Piezo2"),
+                       F1=c("Cd81","Cd34","Spock2","Ackr4","Col8a1","Cd55","Pdgfrl","Lsamp","Rspo2","Rspo3","Grem1"),
+                       F2=c("C3","Ccl19","Il7"),
+                       F3=c("Ifit3","Isg15","Stat1"),
+                       F4=c("Tnc","Adamdec1","Col15a1","Ereg","P2ry1","Vwc2","Frzb","Col6a5","Cxcl16","Ccl11","Agt"),
+                       F5=c("Wnt4","Adgrl3"),
+                       F6=c("Pdlim2","Nrk","Emilin2","Pi16",
+                            "Gata6","Agtr2","Ptn","Gdf10",
+                            "Osr2","Epha3","Meox2"),
+                       F7=c("Kitl","Fibin","Kcnn3","Chodl","Scg2"),
+                       SEMF=c("Ednrb","Bmp5","Bmp7","Bmp3"),
+                       MF1=c("Frem2","Tes","P2ry14","Hhip"),
+                       MF2=c("Grem2","Pitx1"),
+                       SMC1=c("Acta2","Actg2","Pcp4","Chrm2","Rgs1","Osr1","Bend5"),
+                       SMC2=c("Ckm","Cav3","Rbm38"),
+                       Peri1=c("Pdgfrb","Notch3","Prrx1","Colec11","Vtn"),
+                       Peri2=c("Rgs4","Rcan2"),
+                       Peri3=c("P2rx1","Pgam2"),
+                       CC1=c("Mki67"),
+                       CC2=c("Top2a"),
+                       LEC=c("Lyve1","Reln","Fgl2"),
+                       BEC1=c("Notch1","Cdh5","Pecam1","Ly6c1","Ly6a","Bmx"),
+                       BEC2=c("Rgcc"),
+                       BEC3=c("Vwf","Ackr1","Icam1","Lrg1","Piezo1"),
+                       ICC1=c("Kit","Etv1","Prkcq","Ano1"),
+                       ICC2=c("Tspan12","Lrig1","Rgs9","Chl1","Nog","Sctr","Tacr1"),
+                       Meso=c("Upk3b","Krt19","Igfbp6","Rspo1","Il18","Muc16")
+                      )
+
+marker.new <- as.vector(unlist(marker.newlist))
+
+
+
+
+pp.dot.1a <- DotPlot(GEX.seur, features = marker.new, group.by = "Anno2",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev) +
+  #scale_color_gradientn(colours  = material.heat(100))
+  scale_color_gradientn(colours = colors.Immunity)
+pp.dot.1a
+```
+
+
+```{r fig.height=20.35, fig.width=10.5, message=FALSE, warning=FALSE}
+#
+pp.dot.1b <- DotPlot(GEX.seur, features = marker.new, group.by = "Anno2",
+        cols = c("midnightblue","darkorange1")) + 
+  theme(axis.text.x = element_text(angle = 270, hjust = 1, vjust = 1),
+        #axis.line.y.left = element_blank(),
+        #axis.line.x.bottom = element_blank(),
+        #axis.ticks.x.bottom = element_blank(),
+       # axis.text.x.bottom = element_blank(),
+        panel.border = element_rect(color = "black", fill = NA, size = 0.35)#,
+        
+        #axis.line.x.top = element_line(color = "black"),
+        #axis.ticks.x.top = element_line(color = "black", size = 0.5),
+        #axis.text.x.top = element_text(color = "black", size = 10)
+        )+
+
+  scale_x_discrete(limits=rev) + scale_y_discrete(position = "right") + 
+  coord_flip() +
+  #scale_color_gradientn(colours  = material.heat(100)) + 
+  scale_color_gradientn(colours = colors.Immunity) +
+  labs(x="",y="")
+  
+  
+pp.dot.1b
+```
+
+
+
+```{r fig.height=4.5, fig.width=16.45, message=FALSE, warning=FALSE}
+# 
+pp.dot.2a <- DotPlot(GEX.seur, features = check.m2, group.by = "Anno1",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev) +
+  #scale_color_gradientn(colours  = material.heat(100))
+  scale_color_gradientn(colours = colors.Immunity)
+pp.dot.2a
+```
+
+```{r fig.height=13.15, fig.width=6.56, message=FALSE, warning=FALSE}
+#
+pp.dot.2b <- DotPlot(GEX.seur, features = check.m2, group.by = "Anno1",
+        cols = c("midnightblue","darkorange1")) + 
+  theme(axis.text.x = element_text(angle = 270, hjust = 1, vjust = 1),
+        #axis.line.y.left = element_blank(),
+        #axis.line.x.bottom = element_blank(),
+        #axis.ticks.x.bottom = element_blank(),
+       # axis.text.x.bottom = element_blank(),
+        panel.border = element_rect(color = "black", fill = NA, size = 0.35)#,
+        
+        #axis.line.x.top = element_line(color = "black"),
+        #axis.ticks.x.top = element_line(color = "black", size = 0.5),
+        #axis.text.x.top = element_text(color = "black", size = 10)
+        )+
+
+  scale_x_discrete(limits=rev) + scale_y_discrete(position = "right") + 
+  coord_flip() +
+  #scale_color_gradientn(colours  = material.heat(100)) + 
+  scale_color_gradientn(colours = colors.Immunity) +
+  labs(x="",y="")
+  
+  
+pp.dot.2b
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("./figure0415/Stage/Stage.dotplot.Anno1.a.pdf",
+       width = 16.45,height = 4.5,
+       plot = pp.dot.2a)
+ggsave("./figure0415/Stage/Stage.dotplot.Anno1.b.pdf",
+       width = 6.56,height = 13.15,
+       plot = pp.dot.2b)
+
+#
+ggsave("./figure0415/Stage/Stage.dotplot.Anno2.a.pdf",
+       width = 23.05,height = 8.55,
+       plot = pp.dot.1a)
+ggsave("./figure0415/Stage/Stage.dotplot.Anno2.b.pdf",
+       width = 10.5,height = 20.75,
+       plot = pp.dot.1b)
+
+```
+
+
+### Composition             
+
+
+```{r}
+stat_Anno1 <- GEX.seur@meta.data[,c("batch_new","replicate","Anno1")]
+```
+
+
+```{r paged.print=FALSE}
+dim(stat_Anno1)
+head(stat_Anno1)
+```
+
+```{r}
+stat_Anno1.s <- stat_Anno1 %>%
+  group_by(batch_new,replicate,Anno1) %>%
+  summarise(count=n()) %>%
+  mutate(prop= count/sum(count)) %>%
+  ungroup()
+```
+
+```{r}
+dim(stat_Anno1.s)
+stat_Anno1.s[1:5,]
+```
+
+```{r}
+#stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 4)
+#stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 5)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+write.csv(stat_Anno1.s, "figure0415/Stage/Stage.composition_Anno1.stat.csv")
+
+write.csv(stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 4), 
+          "figure0415/Stage/Stage.composition_Anno1.stat_df.count.csv")
+write.csv(stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 5), 
+          "figure0415/Stage/Stage.composition_Anno1.stat_df.ratio.csv")
+
+```
+
+
+
+#### plot        
+
+
+```{r fig.height=4, fig.width=13.5} 
+pcom.stage <- stat_Anno1.s %>% 
+  ggplot(aes(x = Anno1, y = 100*prop, color=batch_new)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  theme_classic(base_size = 15) + 
+  scale_color_manual(values = scales::hue_pal()(5), name="") +
+  labs(title="Cell Composition", y="Proportion") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) +
+  
+  geom_point(aes(x=Anno1, y=100*prop, color=batch_new),
+             position = position_dodge(0.75),
+             shape=16,alpha=0.75,size=1.75,
+             stroke=0.15, show.legend = F)
+pcom.stage
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("figure0415/Stage/Stage.composition_Anno1.barplot.pdf",
+       width = 13.5, height = 4,
+       plot = pcom.stage)
+
+```
+    
+
+#### sig.test                      
+                  
+glm.nb - anova.LRT               
+            
+           
+```{r message=FALSE, warning=FALSE}
+stage.N <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+
+glm.nb_anova.stages <- list()
+
+for(x1 in 1:5){
+  for(x2 in 1:5){
+    if(x2>x1){
+      
+      stat_Anno1.s_stage <- stat_Anno1.s %>% filter(batch_new %in% c(stage.N[x1],stage.N[x2]))            
+      
+      total.stage <- stat_Anno1.s_stage %>%
+        group_by(batch_new, replicate) %>%
+        summarise(total=sum(count)) %>% ungroup() %>% as.data.frame()
+      
+      rownames(total.stage) <- paste0(as.character(total.stage$batch_new),
+                                      "_",
+                                      as.character(total.stage$replicate))
+      
+      stat_Anno1.s_stage$total <- total.stage[paste0(stat_Anno1.s_stage$batch_new,
+                                                        "_",
+                                                        stat_Anno1.s_stage$replicate),"total"]
+      
+      glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]] <- list()
+       
+      for(AA in levels(stat_Anno1.s_stage$Anno1)){
+        glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]][[AA]] <- tryCatch({
+          aaa <- stat_Anno1.s_stage %>% filter(Anno1==AA)
+          aaa.glmnb <- MASS::glm.nb(count ~ batch_new + offset(log(total)), data=aaa, maxit=1000)
+          aaa.anova <- anova(aaa.glmnb, test="LRT")
+          aaa.anova$'Pr(>Chi)'[2]
+        }, error = function(e){
+          
+          tryCatch({
+            aaa.glmnb <- MASS::glm.nb(count ~ batch_new + offset(log(total)), data=aaa, maxit=100)
+            aaa.anova <- anova(aaa.glmnb, test="LRT")
+            aaa.anova$'Pr(>Chi)'[2]
+          }, error = function(e){
+            
+            tryCatch({
+              aaa.glmnb <- MASS::glm.nb(count ~ batch_new + offset(log(total)), data=aaa, maxit=10)
+              aaa.anova <- anova(aaa.glmnb, test="LRT")
+          
+              aaa.anova$'Pr(>Chi)'[2]
+            }, error = function(e){
+              NA
+            })
+          })
+        })
+      }
+      glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]] <- unlist(glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]])
+    }
+  }
+}
+
+
+```
+
+
+```{r}
+glm.nb_anova.stages
+```
+
+```{r paged.print=FALSE}
+glm.nb_anova.stages_df <- data.frame(Reduce(function(x,y){rbind(x,y)},glm.nb_anova.stages))
+rownames(glm.nb_anova.stages_df) <- names(glm.nb_anova.stages)
+glm.nb_anova.stages_df
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#write.csv(glm.nb_anova.stages_df, "figure0415/Stage/Stage.composition_Anno1.sig.nb_anova.LRT.csv")
+```
+
+
+
+
+### adv                 
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+
+```{r fig.width=13.45, fig.height=6}
+pp.umap1
+```
+
+
+```{r  fig.width=7.75, fig.height=4}
+#stage.seur <- subset(GEX.seur,subset=stage %in% c("P00","P07","P14","P21","P28"))
+stage.seur <- GEX.seur
+
+stage.seur$UMAP_1 <- as.numeric(stage.seur@reductions$umap@cell.embeddings[,1])
+stage.seur$UMAP_2 <- as.numeric(stage.seur@reductions$umap@cell.embeddings[,2])
+
+
+#
+color.A1.P00 <- color.A1[as.vector(stage.seur$Anno1[stage.seur$stage %in% c("P00")])]  
+
+pp.umap5.P00.1 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P00"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P00"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=ttAnno4), 
+             color=color.st[1],
+             size = 0.65, shape = 16) +
+  labs(title = "P00 highlight") +
+  theme_classic()
+
+pp.umap5.P00.2 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P00"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P00"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.A1.P00,
+             size = 0.65, shape = 16) +
+  labs(title = "P00 highlight") +
+  theme_classic()
+
+cowplot::plot_grid(
+pp.umap5.P00.1,
+pp.umap5.P00.2,
+ncol = 2)
+```
+
+```{r  fig.width=7.75, fig.height=4}
+#
+color.A1.P07 <- color.A1[as.vector(stage.seur$Anno1[stage.seur$stage %in% c("P07")])]  
+
+pp.umap5.P07.1 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P07"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P07"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.st[2],
+             size = 0.65, shape = 16) +
+  labs(title = "P07 highlight") +
+  theme_classic()
+
+pp.umap5.P07.2 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P07"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P07"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.A1.P07,
+             size = 0.65, shape = 16) +
+  labs(title = "P07 highlight") +
+  theme_classic()
+
+cowplot::plot_grid(
+pp.umap5.P07.1,
+pp.umap5.P07.2,
+ncol = 2)
+```
+
+```{r  fig.width=7.75, fig.height=4}
+#
+color.A1.P14 <- color.A1[as.vector(stage.seur$Anno1[stage.seur$stage %in% c("P14")])]  
+
+pp.umap5.P14.1 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P14"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P14"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.st[3],
+             size = 0.65, shape = 16) +
+  labs(title = "P14 highlight") +
+  theme_classic()
+
+pp.umap5.P14.2 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P14"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P14"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.A1.P14,
+             size = 0.65, shape = 16) +
+  labs(title = "P14 highlight") +
+  theme_classic()
+
+cowplot::plot_grid(
+pp.umap5.P14.1,
+pp.umap5.P14.2,
+ncol = 2)
+```
+
+```{r  fig.width=7.75, fig.height=4}
+#
+color.A1.P21 <- color.A1[as.vector(stage.seur$Anno1[stage.seur$stage %in% c("P21")])]  
+
+pp.umap5.P21.1 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P21"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P21"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.st[4],
+             size = 0.65, shape = 16) +
+  labs(title = "P21 highlight") +
+  theme_classic()
+
+pp.umap5.P21.2 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P21"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P21"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.A1.P21,
+             size = 0.65, shape = 16) +
+  labs(title = "P21 highlight") +
+  theme_classic()
+
+cowplot::plot_grid(
+pp.umap5.P21.1,
+pp.umap5.P21.2,
+ncol = 2)
+```
+
+```{r  fig.width=7.75, fig.height=4}
+#
+color.A1.P28 <- color.A1[as.vector(stage.seur$Anno1[stage.seur$stage %in% c("P28")])]  
+
+pp.umap5.P28.1 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P28"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P28"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.st[5],
+             size = 0.65, shape = 16) +
+  labs(title = "P28 highlight") +
+  theme_classic()
+
+pp.umap5.P28.2 <- ggplot() +
+  geom_point(data = stage.seur@meta.data %>% filter(stage != "P28"),
+             mapping = aes(x=UMAP_1,y=UMAP_2), 
+             color = "lightgrey",
+             size = 0.35, shape = 16) +
+  geom_point(data = stage.seur@meta.data %>% filter(stage == "P28"),
+             mapping = aes(x=UMAP_1,y=UMAP_2,color=Anno1), 
+             color=color.A1.P28,
+             size = 0.65, shape = 16) +
+  labs(title = "P28 highlight") +
+  theme_classic()
+
+cowplot::plot_grid(
+pp.umap5.P28.1,
+pp.umap5.P28.2,
+ncol = 2)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+##
+#
+ggsave("./figure0415/Stage/advanced/Stage_umap.P00_highlight.pdf",
+       width = 7.75, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P00.1,
+pp.umap5.P00.2,
+ncol = 2))
+
+ggsave("./figure0415/Stage/advanced/Stage_umap.P07_highlight.pdf",
+       width = 7.75, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P07.1,
+pp.umap5.P07.2,
+ncol = 2))
+
+ggsave("./figure0415/Stage/advanced/Stage_umap.P14_highlight.pdf",
+       width = 7.75, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P14.1,
+pp.umap5.P14.2,
+ncol = 2))
+
+ggsave("./figure0415/Stage/advanced/Stage_umap.P21_highlight.pdf",
+       width = 7.75, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P21.1,
+pp.umap5.P21.2,
+ncol = 2))
+
+ggsave("./figure0415/Stage/advanced/Stage_umap.P28_highlight.pdf",
+       width = 7.75, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P28.1,
+pp.umap5.P28.2,
+ncol = 2))
+
+#
+ggsave("./figure0415/Stage/advanced/Stage_umap.highlight1.pdf",
+       width = 19.5, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P00.1,
+pp.umap5.P07.1,
+pp.umap5.P14.1,
+pp.umap5.P21.1,
+pp.umap5.P28.1,
+ncol = 5))
+
+ggsave("./figure0415/Stage/advanced/Stage_umap.highlight2.pdf",
+       width = 19.5, height = 4,
+       plot = cowplot::plot_grid(
+pp.umap5.P00.2,
+pp.umap5.P07.2,
+pp.umap5.P14.2,
+pp.umap5.P21.2,
+pp.umap5.P28.2,
+ncol = 5))
+
+```
+
+
+#### features                  
+
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.f1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P00")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3)
+pfeat.Cd34_81.f1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.f2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P00")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Cd34_81.f2
+```
+
+
+```{r fig.height=3.75, fig.width=12.675, message=FALSE, warning=FALSE}
+pfeat.Cd34_81.g1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P07")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3)
+pfeat.Cd34_81.g1
+```
+
+```{r fig.height=3.75, fig.width=12.675, message=FALSE, warning=FALSE}
+pfeat.Cd34_81.g2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P07")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Cd34_81.g2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.h1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P14")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3)
+pfeat.Cd34_81.h1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.h2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P14")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Cd34_81.h2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.i1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P21")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3)
+pfeat.Cd34_81.i1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.i2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P21")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Cd34_81.i2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.j1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P28")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3)
+pfeat.Cd34_81.j1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Cd34_81.j2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P28")), pt.size = 0.1,
+                                features = c("Pdgfra","Cd34","Cd81"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Cd34_81.j2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.f1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P00")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3)
+pfeat.Ereg_Col6a5.f1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.f2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P00")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Ereg_Col6a5.f2
+```
+
+
+```{r fig.height=3.75, fig.width=12.675, message=FALSE, warning=FALSE}
+pfeat.Ereg_Col6a5.g1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P07")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3)
+pfeat.Ereg_Col6a5.g1
+```
+
+```{r fig.height=3.75, fig.width=12.675, message=FALSE, warning=FALSE}
+pfeat.Ereg_Col6a5.g2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P07")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Ereg_Col6a5.g2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.h1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P14")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3)
+pfeat.Ereg_Col6a5.h1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.h2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P14")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Ereg_Col6a5.h2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.i1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P21")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3)
+pfeat.Ereg_Col6a5.i1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.i2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P21")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Ereg_Col6a5.i2
+```
+
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.j1 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P28")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3)
+pfeat.Ereg_Col6a5.j1
+```
+
+```{r fig.width=12.675, fig.height=3.75}
+pfeat.Ereg_Col6a5.j2 <- FeaturePlot(subset(GEX.seur,subset=stage %in% c("P28")), pt.size = 0.1,
+                                features = c("Ereg","Ltbp1","Col6a5"), ncol = 3, cols = c("lightgrey","red"))
+pfeat.Ereg_Col6a5.j2
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+# 
+
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P00only_1.pdf",
+       plot = pfeat.Cd34_81.f1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P00only_2.pdf",
+       plot = pfeat.Cd34_81.f2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P07only_1.pdf",
+       plot = pfeat.Cd34_81.g1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P07only_2.pdf",
+       plot = pfeat.Cd34_81.g2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P14only_1.pdf",
+       plot = pfeat.Cd34_81.h1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P14only_2.pdf",
+       plot = pfeat.Cd34_81.h2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P21only_1.pdf",
+       plot = pfeat.Cd34_81.i1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P21only_2.pdf",
+       plot = pfeat.Cd34_81.i2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P28only_1.pdf",
+       plot = pfeat.Cd34_81.j1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Cd34_81.P28only_2.pdf",
+       plot = pfeat.Cd34_81.j2,
+       width = 12.675, height = 3.75)
+
+#
+
+
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P00only_1.pdf",
+       plot = pfeat.Ereg_Col6a5.f1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P00only_2.pdf",
+       plot = pfeat.Ereg_Col6a5.f2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P07only_1.pdf",
+       plot = pfeat.Ereg_Col6a5.g1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P07only_2.pdf",
+       plot = pfeat.Ereg_Col6a5.g2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P14only_1.pdf",
+       plot = pfeat.Ereg_Col6a5.h1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P14only_2.pdf",
+       plot = pfeat.Ereg_Col6a5.h2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P21only_1.pdf",
+       plot = pfeat.Ereg_Col6a5.i1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P21only_2.pdf",
+       plot = pfeat.Ereg_Col6a5.i2,
+       width = 12.675, height = 3.75)
+
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P28only_1.pdf",
+       plot = pfeat.Ereg_Col6a5.j1,
+       width = 12.675, height = 3.75)
+ggsave("./figure0415/Stage/advanced/feature_Ereg_Col6a5.P28only_2.pdf",
+       plot = pfeat.Ereg_Col6a5.j2,
+       width = 12.675, height = 3.75)
+```
+
+
+
+
+
+## DEGs                  
+
+
+```{r}
+GEX.seur
+```
+
+```{r}
+Idents(GEX.seur) <- "batch_new"
+```
+
+
+```{r}
+Anno1.clusters <- levels(GEX.seur$Anno1)
+Anno1.clusters
+```
+
+
+```{r}
+#
+list_new <- list()
+list_new[["All"]] <- Anno1.clusters
+list_new[["Pdgfra"]] <- c(paste0("F",c(0,1,4:7)),"SEMF")
+
+#
+for(NN in Anno1.clusters){
+  list_new[[NN]] <- NN
+}
+
+names_new <- names(list_new)
+list_new
+```
+
+
+```{r}
+names_new
+```
+
+
+
+### run              
+
+
+```{r message=FALSE, warning=FALSE}
+test.DEGs_stage <- list()
+
+for(nn in names_new){
+  test.DEGs_stage[[nn]] <- FindAllMarkers(subset(GEX.seur, subset = Anno1 %in% list_new[[nn]]),
+                                       #assay = "SCT",
+                                       assay = "RNA",
+                                       only.pos = T,
+                                       min.pct = 0.05,
+                                       logfc.threshold = 0.1,
+                                       test.use = "MAST")
+}
+
+```
+
+
+```{r}
+#test.DEGs_stage
+```
+
+
+```{r}
+# save DEGs' table
+df_test.DEGs_stage <- data.frame()
+for(nn in names_new){
+
+  df_test.DEGs_stage <- rbind(df_test.DEGs_stage, data.frame(test.DEGs_stage[[nn]],Anno=nn))
+  
+  
+}
+
+#write.csv(df_test.DEGs_stage, "Anno1_DEGs/Stage/Stage_WT.DEGs_Anno1.csv")
+
+```
+
+
+
+#### stat                
+
+
+```{r}
+# cut1
+cut.padj = 0.01
+cut.log2FC = 0.1  
+  
+cut.pct1 = 0.05
+```
+
+
+```{r message=FALSE, warning=FALSE, paged.print=FALSE}
+stat_test.DEGs_stage <- df_test.DEGs_stage %>% filter(p_val_adj < cut.padj & 
+                       abs(avg_log2FC) > cut.log2FC & 
+                       pct.1 > cut.pct1
+                       ) %>%
+  group_by(Anno,cluster) %>%
+  summarise(up.DEGs = n()) %>% as.data.frame()
+
+stat_test.DEGs_stage$Anno <- factor(stat_test.DEGs_stage$Anno,
+                                    levels = names_new)
+
+stat_test.DEGs_stage
+```
+
+
+```{r message=FALSE, warning=FALSE, paged.print=FALSE, fig.width=17.35, fig.height=4.5}
+pp.stat.DEGs_stage <- stat_test.DEGs_stage %>%
+  ggplot(aes(x=Anno, y=up.DEGs, color = cluster)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  geom_text(aes(label = up.DEGs),vjust=-0.21, show.legend = F, position = position_dodge(0.75), size =3.5 ) +
+  theme_classic(base_size = 15) +
+  #scale_color_manual(values = color.test, name="") +
+  labs(title=paste0("up.DEGs stat, pct.1>",cut.pct1,", padj<",cut.padj,", |log2FC|>",cut.log2FC), y = "Count") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6),
+        title =element_text(size=12, face='bold'))
+
+pp.stat.DEGs_stage
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+write.csv(stat_test.DEGs_stage, "./Anno1_DEGs/Stage/Stage_WT.DEGs_Anno1.stat.csv", row.names = F)
+
+ggsave("./Anno1_DEGs/Stage/Stage_WT.DEGs_Anno1.stat.pdf",
+       width = 12.5,height = 4.5,
+       plot = pp.stat.DEGs_stage)
+
+```
+
+
+#### plot              
+
+```{r}
+DEGs.plot <- list()
+```
+
+
+```{r}
+DIG <- paste0("^mt|^Gm|^Hsp|^Rps|^Rpl|^Jun|^Fos|^Ifi|^Isg|Rik$|Xist|Tsix|Uty|Ddx3y|Eif2s3y|Kdm5d")
+DIG
+```
+
+
+#### All                        
+
+```{r}
+DEGs.plot$All <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$All$P00 <- df_test.DEGs_stage %>% filter(Anno=="All",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-80 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-300,p_val_adj+1e-300,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages All, P00 hi")
+DEGs.plot$All$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$All$P07 <- df_test.DEGs_stage %>% filter(Anno=="All",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages All, P07 hi")
+DEGs.plot$All$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$All$P14 <- df_test.DEGs_stage %>% filter(Anno=="All",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-28 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages All, P14 hi")
+DEGs.plot$All$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$All$P21 <- df_test.DEGs_stage %>% filter(Anno=="All",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-45 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages All, P21 hi")
+DEGs.plot$All$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$All$P28 <- df_test.DEGs_stage %>% filter(Anno=="All",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-420,p_val_adj+1e-420,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages All, P28 hi")
+DEGs.plot$All$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$All,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.All.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$All,
+  ncol = 3
+))
+```
+
+
+#### Pdgfra                        
+
+```{r}
+DEGs.plot$Pdgfra <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pdgfra$P00 <- df_test.DEGs_stage %>% filter(Anno=="Pdgfra",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-80 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-480,p_val_adj+1e-480,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pdgfra, P00 hi")
+DEGs.plot$Pdgfra$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pdgfra$P07 <- df_test.DEGs_stage %>% filter(Anno=="Pdgfra",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-20 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pdgfra, P07 hi")
+DEGs.plot$Pdgfra$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pdgfra$P14 <- df_test.DEGs_stage %>% filter(Anno=="Pdgfra",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-12 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-45,p_val_adj+1e-45,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pdgfra, P14 hi")
+DEGs.plot$Pdgfra$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pdgfra$P21 <- df_test.DEGs_stage %>% filter(Anno=="Pdgfra",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-36 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-100,p_val_adj+1e-100,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pdgfra, P21 hi")
+DEGs.plot$Pdgfra$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pdgfra$P28 <- df_test.DEGs_stage %>% filter(Anno=="Pdgfra",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-420,p_val_adj+1e-420,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pdgfra, P28 hi")
+DEGs.plot$Pdgfra$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$Pdgfra,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.Pdgfra.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$Pdgfra,
+  ncol = 3
+))
+```
+
+
+#### F0                        
+
+```{r}
+DEGs.plot$F0 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F0$P00 <- df_test.DEGs_stage %>% filter(Anno=="F0",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-3 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-20,p_val_adj+1e-20,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F0, P00 hi")
+DEGs.plot$F0$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F0$P07 <- df_test.DEGs_stage %>% filter(Anno=="F0",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-2,p_val_adj+1e-12,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F0, P07 hi")
+DEGs.plot$F0$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F0$P14 <- df_test.DEGs_stage %>% filter(Anno=="F0",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-5 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-28,p_val_adj+1e-28,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F0, P14 hi")
+DEGs.plot$F0$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F0$P21 <- df_test.DEGs_stage %>% filter(Anno=="F0",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-5 |(p_val_adj<0.05 & avg_log2FC >0.65)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-12,p_val_adj+1e-12,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F0, P21 hi")
+DEGs.plot$F0$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F0$P28 <- df_test.DEGs_stage %>% filter(Anno=="F0",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-10,p_val_adj+1e-10,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F0, P28 hi")
+DEGs.plot$F0$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F0,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F0.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F0,
+  ncol = 3
+))
+```
+
+
+#### F1                        
+
+```{r}
+DEGs.plot$F1 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F1$P00 <- df_test.DEGs_stage %>% filter(Anno=="F1",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-16 |(p_val_adj<0.05 & avg_log2FC >0.65)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-51,p_val_adj+1e-51,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F1, P00 hi")
+DEGs.plot$F1$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F1$P07 <- df_test.DEGs_stage %>% filter(Anno=="F1",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-12 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-45,p_val_adj+1e-45,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F1, P07 hi")
+DEGs.plot$F1$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F1$P14 <- df_test.DEGs_stage %>% filter(Anno=="F1",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-3 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-16,p_val_adj+1e-16 ,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F1, P14 hi")
+DEGs.plot$F1$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F1$P21 <- df_test.DEGs_stage %>% filter(Anno=="F1",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-8 |(p_val_adj<0.05 & avg_log2FC >0.28)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-28,p_val_adj+1e-28,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F1, P21 hi")
+DEGs.plot$F1$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F1$P28 <- df_test.DEGs_stage %>% filter(Anno=="F1",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-18 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-72,p_val_adj+1e-72,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F1, P28 hi")
+DEGs.plot$F1$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F1,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F1.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F1,
+  ncol = 3
+))
+```
+
+
+#### F2                        
+
+```{r}
+DEGs.plot$F2 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F2$P00 <- df_test.DEGs_stage %>% filter(Anno=="F2",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-300,p_val_adj+1e-300,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F2, P00 hi")
+DEGs.plot$F2$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F2$P07 <- df_test.DEGs_stage %>% filter(Anno=="F2",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F2, P07 hi")
+DEGs.plot$F2$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F2$P14 <- df_test.DEGs_stage %>% filter(Anno=="F2",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-28 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F2, P14 hi")
+DEGs.plot$F2$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F2$P21 <- df_test.DEGs_stage %>% filter(Anno=="F2",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-45 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F2, P21 hi")
+DEGs.plot$F2$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F2$P28 <- df_test.DEGs_stage %>% filter(Anno=="F2",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-420,p_val_adj+1e-420,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F2, P28 hi")
+DEGs.plot$F2$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F2,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F2.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F2,
+  ncol = 3
+))
+```
+
+
+#### F3                        
+
+```{r}
+DEGs.plot$F3 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F3$P00 <- df_test.DEGs_stage %>% filter(Anno=="F3",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-80 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-300,p_val_adj+1e-300,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F3, P00 hi")
+DEGs.plot$F3$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F3$P07 <- df_test.DEGs_stage %>% filter(Anno=="F3",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F3, P07 hi")
+DEGs.plot$F3$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F3$P14 <- df_test.DEGs_stage %>% filter(Anno=="F3",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-28 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F3, P14 hi")
+DEGs.plot$F3$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F3$P21 <- df_test.DEGs_stage %>% filter(Anno=="F3",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-45 |(p_val_adj<0.05 & avg_log2FC >0.25)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F3, P21 hi")
+DEGs.plot$F3$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F3$P28 <- df_test.DEGs_stage %>% filter(Anno=="F3",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-420,p_val_adj+1e-420,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F3, P28 hi")
+DEGs.plot$F3$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F3,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F3.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F3,
+  ncol = 3
+))
+```
+
+
+#### F4                        
+
+```{r}
+DEGs.plot$F4 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F4$P00 <- df_test.DEGs_stage %>% filter(Anno=="F4",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-12 |(p_val_adj<0.05 & avg_log2FC >0.66)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-42,p_val_adj+1e-42,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F4, P00 hi")
+DEGs.plot$F4$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F4$P07 <- df_test.DEGs_stage %>% filter(Anno=="F4",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-8 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-25,p_val_adj+1e-25,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F4, P07 hi")
+DEGs.plot$F4$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F4$P14 <- df_test.DEGs_stage %>% filter(Anno=="F4",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-8 |(p_val_adj<0.05 & avg_log2FC >0.42)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-32,p_val_adj+1e-32,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F4, P14 hi")
+DEGs.plot$F4$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F4$P21 <- df_test.DEGs_stage %>% filter(Anno=="F4",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-5 |(p_val_adj<0.05 & avg_log2FC >0.25)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-21,p_val_adj+1e-21,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F4, P21 hi")
+DEGs.plot$F4$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F4$P28 <- df_test.DEGs_stage %>% filter(Anno=="F4",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-15 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F4, P28 hi")
+DEGs.plot$F4$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F4,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F4.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F4,
+  ncol = 3
+))
+```
+
+
+#### F5                        
+
+```{r}
+DEGs.plot$F5 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F5$P00 <- df_test.DEGs_stage %>% filter(Anno=="F5",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-3 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-16,p_val_adj+1e-16,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F5, P00 hi")
+DEGs.plot$F5$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F5$P07 <- df_test.DEGs_stage %>% filter(Anno=="F5",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F5, P07 hi")
+DEGs.plot$F5$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F5$P14 <- df_test.DEGs_stage %>% filter(Anno=="F5",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F5, P14 hi")
+DEGs.plot$F5$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F5$P21 <- df_test.DEGs_stage %>% filter(Anno=="F5",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F5, P21 hi")
+DEGs.plot$F5$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F5$P28 <- df_test.DEGs_stage %>% filter(Anno=="F5",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-5 |(p_val_adj<0.05 & avg_log2FC >0.42)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-24,p_val_adj+1e-24,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F5, P28 hi")
+DEGs.plot$F5$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F5,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F5.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F5,
+  ncol = 3
+))
+```
+
+
+#### F6                        
+
+```{r}
+DEGs.plot$F6 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F6$P00 <- df_test.DEGs_stage %>% filter(Anno=="F6",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-18 |(p_val_adj<0.05 & avg_log2FC >0.56)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-80,p_val_adj+1e-80,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F6, P00 hi")
+DEGs.plot$F6$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F6$P07 <- df_test.DEGs_stage %>% filter(Anno=="F6",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F6, P07 hi")
+DEGs.plot$F6$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F6$P14 <- df_test.DEGs_stage %>% filter(Anno=="F6",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-5 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-25,p_val_adj+1e-25,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F6, P14 hi")
+DEGs.plot$F6$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F6$P21 <- df_test.DEGs_stage %>% filter(Anno=="F6",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-8 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-24,p_val_adj+1e-24,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F6, P21 hi")
+DEGs.plot$F6$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F6$P28 <- df_test.DEGs_stage %>% filter(Anno=="F6",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-12 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-36,p_val_adj+1e-36,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F6, P28 hi")
+DEGs.plot$F6$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F6,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F6.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F6,
+  ncol = 3
+))
+```
+
+
+#### F7                        
+
+```{r}
+DEGs.plot$F7 <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F7$P00 <- df_test.DEGs_stage %>% filter(Anno=="F7",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-8 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-28,p_val_adj+1e-28,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F7, P00 hi")
+DEGs.plot$F7$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F7$P07 <- df_test.DEGs_stage %>% filter(Anno=="F7",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F7, P07 hi")
+DEGs.plot$F7$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F7$P14 <- df_test.DEGs_stage %>% filter(Anno=="F7",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-3 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-8,p_val_adj+1e-8,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F7, P14 hi")
+DEGs.plot$F7$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F7$P21 <- df_test.DEGs_stage %>% filter(Anno=="F7",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-45 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F7, P21 hi")
+DEGs.plot$F7$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$F7$P28 <- df_test.DEGs_stage %>% filter(Anno=="F7",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-5 |(p_val_adj<0.05 & avg_log2FC >0.6)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-16,p_val_adj+1e-16,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages F7, P28 hi")
+DEGs.plot$F7$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$F7,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.F7.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$F7,
+  ncol = 3
+))
+```
+
+
+#### SEMF                        
+
+```{r}
+DEGs.plot$SEMF <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SEMF$P00 <- df_test.DEGs_stage %>% filter(Anno=="SEMF",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-80 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-300,p_val_adj+1e-300,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SEMF, P00 hi")
+DEGs.plot$SEMF$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SEMF$P07 <- df_test.DEGs_stage %>% filter(Anno=="SEMF",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SEMF, P07 hi")
+DEGs.plot$SEMF$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SEMF$P14 <- df_test.DEGs_stage %>% filter(Anno=="SEMF",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-28 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SEMF, P14 hi")
+DEGs.plot$SEMF$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SEMF$P21 <- df_test.DEGs_stage %>% filter(Anno=="SEMF",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-45 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SEMF, P21 hi")
+DEGs.plot$SEMF$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SEMF$P28 <- df_test.DEGs_stage %>% filter(Anno=="SEMF",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-420,p_val_adj+1e-420,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SEMF, P28 hi")
+DEGs.plot$SEMF$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$SEMF,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.SEMF.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$SEMF,
+  ncol = 3
+))
+```
+
+
+#### MF                        
+
+```{r}
+DEGs.plot$MF <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$MF$P00 <- df_test.DEGs_stage %>% filter(Anno=="MF",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-3 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-12,p_val_adj+1e-12,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages MF, P00 hi")
+DEGs.plot$MF$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$MF$P07 <- df_test.DEGs_stage %>% filter(Anno=="MF",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages MF, P07 hi")
+DEGs.plot$MF$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$MF$P14 <- df_test.DEGs_stage %>% filter(Anno=="MF",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages MF, P14 hi")
+DEGs.plot$MF$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$MF$P21 <- df_test.DEGs_stage %>% filter(Anno=="MF",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages MF, P21 hi")
+DEGs.plot$MF$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$MF$P28 <- df_test.DEGs_stage %>% filter(Anno=="MF",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-12,p_val_adj+1e-12,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages MF, P28 hi")
+DEGs.plot$MF$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$MF,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.MF.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$MF,
+  ncol = 3
+))
+```
+
+
+#### SMC                        
+
+```{r}
+DEGs.plot$SMC <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SMC$P00 <- df_test.DEGs_stage %>% filter(Anno=="SMC",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-3 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-20,p_val_adj+1e-20,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SMC, P00 hi")
+DEGs.plot$SMC$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SMC$P07 <- df_test.DEGs_stage %>% filter(Anno=="SMC",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SMC, P07 hi")
+DEGs.plot$SMC$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SMC$P14 <- df_test.DEGs_stage %>% filter(Anno=="SMC",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-10,p_val_adj+1e-10,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SMC, P14 hi")
+DEGs.plot$SMC$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SMC$P21 <- df_test.DEGs_stage %>% filter(Anno=="SMC",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SMC, P21 hi")
+DEGs.plot$SMC$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$SMC$P28 <- df_test.DEGs_stage %>% filter(Anno=="SMC",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-6 |(p_val_adj<0.05 & avg_log2FC >0.65)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-24,p_val_adj+1e-24,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages SMC, P28 hi")
+DEGs.plot$SMC$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$SMC,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.SMC.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$SMC,
+  ncol = 3
+))
+```
+
+
+#### Pericyte                        
+
+```{r}
+DEGs.plot$Pericyte <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pericyte$P00 <- df_test.DEGs_stage %>% filter(Anno=="Pericyte",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.55)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-10,p_val_adj+1e-10,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pericyte, P00 hi")
+DEGs.plot$Pericyte$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pericyte$P07 <- df_test.DEGs_stage %>% filter(Anno=="Pericyte",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.25)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pericyte, P07 hi")
+DEGs.plot$Pericyte$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pericyte$P14 <- df_test.DEGs_stage %>% filter(Anno=="Pericyte",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pericyte, P14 hi")
+DEGs.plot$Pericyte$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pericyte$P21 <- df_test.DEGs_stage %>% filter(Anno=="Pericyte",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-2 |(p_val_adj<0.05 & avg_log2FC >0.45)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-120,p_val_adj+1e-120,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pericyte, P21 hi")
+DEGs.plot$Pericyte$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Pericyte$P28 <- df_test.DEGs_stage %>% filter(Anno=="Pericyte",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-108 |(p_val_adj<0.05 & avg_log2FC >0.35)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-420,p_val_adj+1e-420,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Pericyte, P28 hi")
+DEGs.plot$Pericyte$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$Pericyte,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.Pericyte.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$Pericyte,
+  ncol = 3
+))
+```
+
+
+#### Cycling                        
+
+```{r}
+DEGs.plot$Cycling <- list()
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Cycling$P00 <- df_test.DEGs_stage %>% filter(Anno=="Cycling",cluster=="P00.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-4 |(p_val_adj<0.05 & avg_log2FC >0.65)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-20,p_val_adj+1e-20,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Cycling, P00 hi")
+DEGs.plot$Cycling$P00
+```
+
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Cycling$P07 <- df_test.DEGs_stage %>% filter(Anno=="Cycling",cluster=="P07.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-30 |(p_val_adj<0.05 & avg_log2FC >0.5)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-90,p_val_adj+1e-90,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Cycling, P07 hi")
+DEGs.plot$Cycling$P07
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Cycling$P14 <- df_test.DEGs_stage %>% filter(Anno=="Cycling",cluster=="P14.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-28 |(p_val_adj<0.05 & avg_log2FC >0.4)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-60,p_val_adj+1e-60,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Cycling, P14 hi")
+DEGs.plot$Cycling$P14
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Cycling$P21 <- df_test.DEGs_stage %>% filter(Anno=="Cycling",cluster=="P21.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-6 |(p_val_adj<0.05 & avg_log2FC >0.56)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-15,p_val_adj+1e-15,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Cycling, P21 hi")
+DEGs.plot$Cycling$P21
+```
+
+```{r fig.height=6, fig.width=7.2}
+DEGs.plot$Cycling$P28 <- df_test.DEGs_stage %>% filter(Anno=="Cycling",cluster=="P28.WT") %>% 
+  mutate(label=ifelse( (p_val_adj<1e-4 |(p_val_adj<0.05 & avg_log2FC >0.65)) & !grepl(DIG,gene),gene,""),
+         sig.=ifelse(p_val_adj<0.05,T,F),
+         padj=ifelse(p_val_adj<1e-15,p_val_adj+1e-15,p_val_adj)) %>%
+  ggplot(aes(y= -log10(padj), x=avg_log2FC, size=pct.1, label=label,fill=sig.)) +
+  geom_point(shape=21, alpha=0.65) +
+  geom_text_repel(size=3, max.overlaps = 500) +
+  scale_fill_manual(values = c("FALSE"="grey","TRUE"="skyblue")) +
+  theme_classic() + labs(title = "Stromal stages Cycling, P28 hi")
+DEGs.plot$Cycling$P28
+```
+
+
+```{r  fig.height=11.5, fig.width=20.5}
+cowplot::plot_grid(
+  plotlist = DEGs.plot$Cycling,
+  ncol = 3
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Anno1_DEGs/Stage/DEGs.plot/Stage_WT.DEGs_volcano.Cycling.pdf",
+       width = 20.5,height = 11.5,
+       plot = cowplot::plot_grid(
+  plotlist = DEGs.plot$Cycling,
+  ncol = 3
+))
+```
+
+
+
+## Pdgfra+ only            
+
+
+```{r}
+# also remove FRC-like F2 and Ifit.Isg.Stat+ F3
+clusters.filta <- c(paste0("F",c(0,1,4:7)),"SEMF")
+clusters.filta
+```
+
+
+```{r}
+GEX.filt.a <- subset(GEX.seur,subset = Anno1 %in% clusters.filta &
+                                       UMAP_1 < 10 & UMAP_2 > -10 &
+                                       (UMAP_1 < -10 | UMAP_1 > -0.585 | UMAP_2 > 2.15))
+GEX.filt.a
+```
+
+
+
+```{r fig.width=13.45, fig.height=6}
+ppa.umap1 <- DimPlot(GEX.filt.a, label = T, label.size = 4.2, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1) +
+DimPlot(GEX.filt.a, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "stage", cols = color.st)
+
+ppa.umap1
+```
+
+
+```{r fig.width=11.5, fig.height=3.425}
+ppa.feat <- FeaturePlot(GEX.filt.a, features = c("Pdgfra","Cd81","Cd34"),ncol = 3, cols = c("lightgrey","red"))
+ppa.feat
+```
+
+
+```{r fig.width=11.5, fig.height=3.425}
+ppa.feat2 <- FeaturePlot(GEX.filt.a, features = c("Ereg","Ltbp1","Col6a5"),ncol = 3, cols = c("lightgrey","red"))
+ppa.feat2
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("./figure0415/Stage/Stage_Pdgfra.umap.Anno1_stage.pdf",
+       width = 13.45,height = 6,
+       plot = ppa.umap1)
+
+ggsave("./figure0415/Stage/Stage_Pdgfra.Fib_features.pdf",
+       width = 11.5,height = 3.425,
+       plot = ppa.feat)
+ggsave("./figure0415/Stage/Stage_Pdgfra.Fib_features2.pdf",
+       width = 11.5,height = 3.425,
+       plot = ppa.feat2)
+```
+
+
+
+### Composition             
+
+
+```{r}
+stat_Anno1 <- GEX.filt.a@meta.data[,c("batch_new","replicate","Anno1")]
+```
+
+
+```{r paged.print=FALSE}
+dim(stat_Anno1)
+head(stat_Anno1)
+```
+
+```{r}
+stat_Anno1.s <- stat_Anno1 %>%
+  group_by(batch_new,replicate,Anno1) %>%
+  summarise(count=n()) %>%
+  mutate(prop= count/sum(count)) %>%
+  ungroup()
+```
+
+```{r}
+dim(stat_Anno1.s)
+stat_Anno1.s[1:5,]
+```
+
+```{r}
+#stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 4)
+#stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 5)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+write.csv(stat_Anno1.s, "figure0415/Stage/Stage_Pdgfra.composition_Anno1.stat.csv")
+
+write.csv(stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 4), 
+          "figure0415/Stage/Stage_Pdgfra.composition_Anno1.stat_df.count.csv")
+write.csv(stat_Anno1.s %>% reshape2::recast(batch_new + replicate ~ Anno1, measure.var = 5), 
+          "figure0415/Stage/Stage_Pdgfra.composition_Anno1.stat_df.ratio.csv")
+
+```
+
+
+
+#### plot        
+
+
+```{r fig.height=4, fig.width=10.5} 
+pcom.stage <- stat_Anno1.s %>% 
+  ggplot(aes(x = Anno1, y = 100*prop, color=batch_new)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  theme_classic(base_size = 15) + 
+  scale_color_manual(values = scales::hue_pal()(5), name="") +
+  labs(title="Cell Composition", y="Proportion") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) +
+  
+  geom_point(aes(x=Anno1, y=100*prop, color=batch_new),
+             position = position_dodge(0.75),
+             shape=16,alpha=0.75,size=1.75,
+             stroke=0.15, show.legend = F)
+pcom.stage
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("figure0415/Stage/Stage_Pdgfra.composition_Anno1.barplot.pdf",
+       width = 13.5, height = 4,
+       plot = pcom.stage)
+
+```
+    
+
+#### sig.test                      
+                  
+glm.nb - anova.LRT               
+            
+           
+```{r message=FALSE, warning=FALSE}
+stage.N <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+
+glm.nb_anova.stages <- list()
+
+for(x1 in 1:5){
+  for(x2 in 1:5){
+    if(x2>x1){
+      
+      stat_Anno1.s_stage <- stat_Anno1.s %>% filter(batch_new %in% c(stage.N[x1],stage.N[x2]))            
+      
+      total.stage <- stat_Anno1.s_stage %>%
+        group_by(batch_new, replicate) %>%
+        summarise(total=sum(count)) %>% ungroup() %>% as.data.frame()
+      
+      rownames(total.stage) <- paste0(as.character(total.stage$batch_new),
+                                      "_",
+                                      as.character(total.stage$replicate))
+      
+      stat_Anno1.s_stage$total <- total.stage[paste0(stat_Anno1.s_stage$batch_new,
+                                                        "_",
+                                                        stat_Anno1.s_stage$replicate),"total"]
+      
+      glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]] <- list()
+       
+      for(AA in levels(stat_Anno1.s_stage$Anno1)){
+        glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]][[AA]] <- tryCatch({
+          aaa <- stat_Anno1.s_stage %>% filter(Anno1==AA)
+          aaa.glmnb <- MASS::glm.nb(count ~ batch_new + offset(log(total)), data=aaa, maxit=1000)
+          aaa.anova <- anova(aaa.glmnb, test="LRT")
+          aaa.anova$'Pr(>Chi)'[2]
+        }, error = function(e){
+          
+          tryCatch({
+            aaa.glmnb <- MASS::glm.nb(count ~ batch_new + offset(log(total)), data=aaa, maxit=100)
+            aaa.anova <- anova(aaa.glmnb, test="LRT")
+            aaa.anova$'Pr(>Chi)'[2]
+          }, error = function(e){
+            
+            tryCatch({
+              aaa.glmnb <- MASS::glm.nb(count ~ batch_new + offset(log(total)), data=aaa, maxit=10)
+              aaa.anova <- anova(aaa.glmnb, test="LRT")
+          
+              aaa.anova$'Pr(>Chi)'[2]
+            }, error = function(e){
+              NA
+            })
+          })
+        })
+      }
+      glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]] <- unlist(glm.nb_anova.stages[[paste0(stage.N[x1],"vs",stage.N[x2])]])
+    }
+  }
+}
+
+
+```
+
+
+```{r}
+glm.nb_anova.stages
+```
+
+```{r paged.print=FALSE}
+glm.nb_anova.stages_df <- data.frame(Reduce(function(x,y){rbind(x,y)},glm.nb_anova.stages))
+rownames(glm.nb_anova.stages_df) <- names(glm.nb_anova.stages)
+glm.nb_anova.stages_df[,clusters.filta]
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#write.csv(glm.nb_anova.stages_df[,clusters.filta], "figure0415/Stage/Stage_Pdgfra.composition_Anno1.sig.nb_anova.LRT.csv")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
