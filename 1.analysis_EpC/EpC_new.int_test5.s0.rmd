@@ -1,0 +1,546 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# EpC integration                  
+        
+       
+202603 new integration                                        
+                           
+                           
+20220518 Age-EpC  P0/7/14/21/28  WTx2           
+20220720 P14-EpC  P14 (CTLx4,CKOx4)             
+20260210 P21/07-EpC  P07 (CTLx3,CKOx3) P21 (Phox2b/Chat+ DMV neuron ablastion, CTLx2, DELx2 but actually from one mouse)                               
+                                       
+                                             
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+## load seurat obj               
+          
+          
+already rerun each batch,                           
+here would modify and integrate them                 
+                
+                
+
+```{r}
+merged.list <- list(WT=readRDS("../20220518_WT_stage/GEX0319.tmp.rds"),
+                    CKO1=readRDS("../20220720_CKO_P14/GEX0319.tmp.rds"),
+                    CKO2=readRDS("I:/Shared_win/projects/20260210_10x_ZXR/analysis_plus/GEX0319.tmp.rds"),
+                    CKO3=readRDS("../20210901_CKO_P20/GEX0326.tmp.rds"))
+merged.list
+```
+
+
+```{r}
+merged.list$CKO2$orig.ident <- "EpC_P07"
+merged.list$CKO2$orig.ident <- factor(merged.list$CKO2$orig.ident)
+
+merged.list$CKO2$orig.ident[1:5]
+```
+
+
+```{r}
+merged.list
+```
+
+
+```{r}
+#
+merged.list$WT <- subset(merged.list$WT, subset = DoubletFinder0.1 == "Singlet" & percent.mt < 15 & percent.rb > 15)
+merged.list$CKO1 <- subset(merged.list$CKO1, subset = DoubletFinder0.1 == "Singlet" & percent.mt < 15 & percent.rb > 15)
+merged.list$CKO2 <- subset(merged.list$CKO2, subset = DoubletFinder0.1 == "Singlet" & percent.mt < 15 & percent.rb > 15)
+merged.list$CKO3 <- subset(merged.list$CKO3, subset = DoubletFinder0.05 == "Singlet" & percent.mt < 15 & percent.rb > 15)    # DF0.05: this batch is very clean
+merged.list
+```
+
+
+```{r}
+#
+```
+
+
+
+
+### meta.data mod                           
+
+
+```{r paged.print=FALSE}
+# WT         
+merged.list$WT@meta.data[,grep("Score|score|Phase|snn|clusters|pANN|new|Doublet",colnames(merged.list$WT@meta.data), value = T)] <- NULL
+
+merged.list$WT@meta.data$batch <- gsub(".1$|.2$|.3$|.4$","",as.character(merged.list$WT@meta.data$FB.info))
+merged.list$WT@meta.data$stage <- gsub(".WT$","",as.character(merged.list$WT@meta.data$batch))
+merged.list$WT@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$WT@meta.data$batch))
+
+merged.list$WT@meta.data$replicate <- paste0("rep",
+                                             as.vector(unlist(sapply(as.character(merged.list$WT@meta.data$FB.info), function(x){
+                                                                         strsplit(x, split = ".", fixed = TRUE)[[1]][3]
+                                                      }))))
+
+
+head(merged.list$WT@meta.data)
+```
+
+```{r}
+table(merged.list$WT@meta.data[,c("batch","replicate")])
+```
+
+
+```{r paged.print=FALSE}
+# CKO1                
+merged.list$CKO1@meta.data[,grep("Score|score|Phase|snn|clusters|pANN|new|Doublet",colnames(merged.list$CKO1@meta.data), value = T)] <- NULL
+
+merged.list$CKO1@meta.data$batch <- gsub(".1$|.2$|.3$|.4$","",as.character(merged.list$CKO1@meta.data$FB.info))
+merged.list$CKO1@meta.data$stage <- gsub(".CTL$|.CKO$","",as.character(merged.list$CKO1@meta.data$batch))
+merged.list$CKO1@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$CKO1@meta.data$batch))
+
+merged.list$CKO1@meta.data$replicate <- paste0("rep",
+                                             as.vector(unlist(sapply(as.character(merged.list$CKO1@meta.data$FB.info), function(x){
+                                                                         strsplit(x, split = ".", fixed = TRUE)[[1]][3]
+                                                      }))))
+
+merged.list$CKO1@meta.data$orig.ident <- "EpC_CKO1"
+
+head(merged.list$CKO1@meta.data)
+```
+
+```{r}
+table(merged.list$CKO1@meta.data[,c("batch","replicate")])
+```
+
+
+```{r paged.print=FALSE}
+# CKO2                
+merged.list$CKO2@meta.data[,grep("Score|score|Phase|snn|clusters|pANN|new|Doublet",colnames(merged.list$CKO2@meta.data), value = T)] <- NULL
+
+merged.list$CKO2@meta.data$batch <- gsub(".1$|.2$|.3$|.4$","",as.character(merged.list$CKO2@meta.data$FB.info))
+merged.list$CKO2@meta.data$stage <- gsub(".CTL$|.CKO$","",as.character(merged.list$CKO2@meta.data$batch))
+merged.list$CKO2@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$CKO2@meta.data$batch))
+
+merged.list$CKO2@meta.data$replicate <- paste0("rep",
+                                             as.vector(unlist(sapply(as.character(merged.list$CKO2@meta.data$FB.info), function(x){
+                                                                         strsplit(x, split = ".", fixed = TRUE)[[1]][3]
+                                                      }))))
+
+merged.list$CKO2@meta.data$orig.ident <- "EpC_CKO2"
+
+head(merged.list$CKO2@meta.data)
+```
+
+```{r}
+table(merged.list$CKO2@meta.data[,c("batch","replicate")])
+```
+
+
+```{r paged.print=FALSE}
+# CKO3                
+merged.list$CKO3@meta.data[,grep("Score|score|Phase|snn|clusters|pANN|new|Doublet",colnames(merged.list$CKO3@meta.data), value = T)] <- NULL
+
+merged.list$CKO3@meta.data$batch <- gsub(".1$|.2$|.3$|.4$","",as.character(merged.list$CKO3@meta.data$FB.info))
+merged.list$CKO3@meta.data$stage <- gsub(".CTL$|.CKO$","",as.character(merged.list$CKO3@meta.data$batch))
+merged.list$CKO3@meta.data$condition <- gsub("P00.|P07.|P14.|P21.|P28.","",as.character(merged.list$CKO3@meta.data$batch))
+
+merged.list$CKO3@meta.data$replicate <- paste0("rep",
+                                             as.vector(unlist(sapply(as.character(merged.list$CKO3@meta.data$FB.info), function(x){
+                                                                         strsplit(x, split = ".", fixed = TRUE)[[1]][3]
+                                                      }))))
+
+merged.list$CKO3@meta.data$orig.ident <- "EpC_CKO3"
+
+head(merged.list$CKO3@meta.data)
+```
+
+```{r}
+table(merged.list$CKO3@meta.data[,c("batch","replicate")])
+```
+
+
+
+### merge                
+
+
+```{r}
+all.batch.merged <- merge(merged.list[[1]],
+                          merged.list[2:length(merged.list)],
+                         merge.data=T)
+all.batch.merged
+```
+
+```{r}
+rm(merged.list)
+gc()
+```
+
+
+```{r}
+unique(all.batch.merged$stage)
+```
+
+```{r}
+unique(all.batch.merged$replicate)
+```
+
+```{r}
+batch.info <- sort(unique(all.batch.merged$batch))
+batch.info
+```
+
+```{r}
+all.batch.merged$batch <- factor(all.batch.merged$batch,
+                                 levels = batch.info)
+
+table(all.batch.merged@meta.data[,c("batch","replicate")])
+```
+
+
+```{r}
+data.info <- unique(all.batch.merged$orig.ident)
+data.info
+```
+
+
+
+
+```{r}
+all.batch.merged$orig.ident <- factor(all.batch.merged$orig.ident,
+                                 levels = data.info)
+
+table(all.batch.merged@meta.data[,c("orig.ident","batch")])
+```
+
+
+
+```{r}
+#
+#Idents(all.batch.merged) <- "batch"
+#Idents(all.batch.merged) <- "orig.ident"
+
+Idents(all.batch.merged) <- "batch"
+```
+
+
+```{r}
+batchcor.seu.list <- list()
+
+for(ttt in batch.info){
+  ttt.seu <- subset(all.batch.merged, subset= batch == ttt)
+  Idents(ttt.seu) <- "replicate"
+  ttt.seu <- SCTransform(ttt.seu, variable.features.n = 3000, vst.flavor="v2",
+                         return.only.var.genes = FALSE)
+  batchcor.seu.list[[ttt]] <- ttt.seu
+}
+```
+
+
+```{r}
+batchcor.seu.list
+```
+
+
+```{r}
+gc()
+```
+
+```{r}
+rm(ttt.seu)
+rm(all.batch.merged)
+gc()
+```
+
+
+```{r}
+features.raw <- SelectIntegrationFeatures(object.list = batchcor.seu.list, nfeatures = 3000)
+head(features.raw,300)
+```
+
+
+```{r}
+DIG <- grep(paste0("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|",
+                   "^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^Egr|^Isg|^Stat|^Ifi|-ps|^H2-|",
+                   "^AA|^AC|^AI|^AU|^AW|^AY|^BB|^BC|^D1|^D6|^Gm|^Hist|^Lars|Rik$|Rik2$|Sor$|^tdT|EGFP$"),
+            features.raw,value = T)
+
+# sex-relaged genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+```{r}
+DIG
+```
+
+```{r}
+CC_gene
+```
+
+```{r message=FALSE, include=FALSE, paged.print=FALSE}
+options(max.print = 5000000)
+```
+
+
+```{r}
+features.filt <- setdiff(features.raw, c(DIG,CC_gene,SRG))
+length(features.filt)
+head(features.filt,300)
+```
+
+```{r}
+SRG %in% features.raw
+SRG %in% features.filt
+```
+
+```{r}
+length(features.raw)
+length(features.filt)
+```
+
+```{r}
+all.anchors <- FindIntegrationAnchors(object.list = batchcor.seu.list,
+                                      dims = 1:50,
+                                      anchor.features = features.filt)
+```
+
+
+```{r}
+gc()
+```
+
+
+```{r}
+all.anchors
+```
+
+```{r}
+all.anchors <- IntegrateData(anchorset = all.anchors, dims = 1:50)
+```
+
+```{r}
+all.anchors
+```
+
+```{r}
+gc()
+```
+
+
+#### clustering               
+
+```{r}
+all.anchors <- ScaleData(object = all.anchors, verbose = TRUE, 
+                         vars.to.regress = c("percent.mt","percent.rb","nCount_RNA","batch"))
+```
+
+
+```{r}
+gc()
+```
+
+```{r}
+length(all.anchors@assays$integrated@var.features)
+```
+
+```{r}
+all.anchors <- RunPCA(all.anchors, do.print = TRUE,
+                      features = all.anchors@assays$integrated@var.features,
+                      seed.use = 133,
+                      npcs = 100,
+                      #ndims.print = 1,
+                      verbose = T)
+```
+
+
+```{r}
+ElbowPlot(all.anchors, ndims = 100)
+```
+
+```{r}
+ElbowPlot(all.anchors, ndims = 50)
+```
+
+```{r}
+DefaultAssay(all.anchors) <- "integrated"
+PCsct <- 1:50
+```
+
+```{r}
+all.anchors <- FindNeighbors(all.anchors, k.param = 20, dims = PCsct, compute.SNN = T, reduction = 'pca', verbose = T)
+all.anchors <- FindClusters(all.anchors, dims.use = PCsct, algorithm = 1, save.SNN =T, resolution =2, reduction = 'pca', verbose = T)
+```
+
+
+```{r}
+#all.anchors <- RunTSNE(object = all.anchors, assay = "integrated", seed.use = 133, dims = PCsct, complexity=100)
+all.anchors <- RunUMAP(object = all.anchors, assay = "integrated", seed.use = 133, dims = PCsct, n.neighbors = 20)
+```
+
+
+```{r include=FALSE}
+#saveRDS(all.anchors, "EpC_all.sct_anno.test5.rds")
+#all.anchors <- readRDS("EpC_all.sct_anno.rds")
+#DefaultAssay(all.anchors) <- "integrated"
+```
+
+```{r fig.width=8.1, fig.height=6.5}
+#DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'tsne', group.by = "seurat_clusters") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+```{r}
+unique(all.anchors$batch)
+```
+
+
+
+```{r}
+#all.anchors$batch <- factor(as.character(all.anchors$batch),
+#                            levels = c("P00","P07","P14","P21","P28",
+#                                       "P07.CTL","P07.CKO",
+#                                       "P14.CTL","P14.CKO",
+#                                       "P21.CTL","P21.CKO"))
+```
+
+
+```{r fig.width=10.8, fig.height=4.5}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "batch") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+```{r  fig.width=13.6, fig.height=7.6}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "batch", split.by = "batch", ncol = 5)
+```
+
+
+```{r  fig.width=13.5, fig.height=3.5}
+DimPlot(subset(all.anchors, subset = batch %in% c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "batch", split.by = "batch", ncol = 5)
+```
+
+
+```{r eval=FALSE, fig.height=3.5, fig.width=13.5, include=FALSE}
+DimPlot(subset(GEX.seur, subset = batch %in% c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "batch", ncol = 5)
+```
+
+
+
+```{r  fig.width=12, fig.height=6.3}
+
+subCKO <- c("P07.CTL","P07.CKO",
+            "P14.CTL","P14.CKO",
+            "P20.CTL","P20.CKO",
+            "P21.CTL","P21.CKO")
+
+DimPlot(subset(all.anchors, subset = batch %in% subCKO), 
+        order = rev(subCKO[c(1,3,5,7,2,4,6,8)]),
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "batch", split.by = "batch", ncol = 4)
+```
+
+```{r eval=FALSE, fig.height=6.3, fig.width=12, include=FALSE}
+
+subCKO <- c("P07.CTL","P07.CKO",
+            "P14.CTL","P14.CKO",
+            "P20.CTL","P20.CKO",
+            "P21.CTL","P21.CKO")
+
+DimPlot(subset(GEX.seur, subset = batch %in% subCKO), 
+        order = rev(subCKO[c(1,3,5,7,2,4,6,8)]),
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "batch", ncol = 4)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#all.anchors$rep.new <- as.character(all.anchors$replicate)
+
+#all.anchors$rep.new[all.anchors$rep.new %in% c("CKO1","CTL1","WT1")] <- "rep1"
+#all.anchors$rep.new[all.anchors$rep.new %in% c("CKO2","CTL2","WT2")] <- "rep2"
+#all.anchors$rep.new[all.anchors$rep.new %in% c("CKO3","CTL3")] <- "rep3"
+#all.anchors$rep.new[all.anchors$rep.new %in% c("CKO4","CTL4")] <- "rep4"
+
+#all.anchors$rep.new <- factor(all.anchors$rep.new)
+```
+
+
+
+```{r eval=FALSE, fig.height=6.9, fig.width=15.6, include=FALSE}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "rep.new", split.by = "stage", ncol = 5,
+        cols = ggsci::pal_startrek()(4))
+```
+
+```{r}
+DefaultAssay(all.anchors) <- "SCT"
+```
+
+```{r}
+# Goblet: Clca3 to Clca1
+mk.nature2017 <- list(epi=c("Epcam","Ptprc"),   # no any CD3 detected this time
+                      #TB=c("Cd3d","Cd3g","Cd19","Ighm"),
+                      Stem=c("Lgr5","Ascl2","Slc12a2","Axin2","Olfm4","Gkn3"),
+                      CC=c("Mki67","Cdk4","Mcm5","Mcm6","Pcna","Stmn1","Tubb5","Top2a"),
+                      Enterocyte=c("Alpi","Apoa1","Apoa4","Fabp1","Reg3g","Casp6","Tmigd1"),
+                      Enterocyte.pro=c("St3gal4","Gsdmc4","Ces2e","Gna11"),
+                      Goblet=c("Muc2","Clca1","Tff3","Agr2"),
+                      Paneth=c("Lyz1","Defa17","Defa22","Defa24","Ang4","Mptx2"),
+                      Enteroendocrine=c("Chga","Chgb","Tac1","Tph1","Neurog3","Neurod1"),
+                      Tuft=c("Dclk1","Trpm5","Gfi1b","Il25"),
+                      add=c("Bmi1","Hes1","Notch1","Prox1","Atoh1","Ramp1","Ly6e","Ly6a","Clu"))
+
+marker.check <- as.vector(unlist(mk.nature2017))
+marker.check <- marker.check[marker.check %in% rownames(all.anchors)]
+```
+
+```{r fig.width=12.5, fig.height=6}
+DotPlot(all.anchors, features = marker.check, group.by = "seurat_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev)
+```
+
+```{r fig.height=17.5, fig.width=12, message=FALSE, warning=FALSE}
+FeaturePlot(all.anchors, features = marker.check[1:28], cols = c("lightgrey","red"), ncol = 4)
+
+FeaturePlot(all.anchors, features = marker.check[29:56], cols = c("lightgrey","red"), ncol = 4)
+```
+
+
+```{r fig.width=7.5,fig.height=6}
+FeaturePlot(all.anchors, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

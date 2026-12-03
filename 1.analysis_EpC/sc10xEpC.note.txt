@@ -1,0 +1,6 @@
+note: correction for final version
+(already corrected in feature_barcode setting files)
+(original code not corrected in the beginning)
+
+P20_CKO/CTL => P21_CKO/CTL
+P07_CKO/CTL+P21_CKO/CTL => P07_CKO/CTL + P21_ABL/CTL (DMV_neuron_ablation, not CKO)

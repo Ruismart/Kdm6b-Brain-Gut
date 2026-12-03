@@ -1,0 +1,1956 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# EpC modeling                  
+
+
+202604 new modeling          
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load seurat obj       
+
+              
+
+```{r}
+GEX.seur <- readRDS("./EpC_all.sct_anno.test5.Anno.rds")
+GEX.seur
+```
+
+
+```{r}
+color.A1 <- c("#D2D790",   # Stem
+              "#AAB664",   # fdStem
+              "#ABC5A0",   # TA
+              "#7DAE60",   # EC.prog
+              "#90C3CF",   # EC
+              "#DB938B",   # SCT.prog
+              "#DFB189",   # Goblet
+              "#F4E49A",   # Paneth
+              "#3A9BB1",   # EEC
+              "#B8564D"   #  Tuft
+              )
+```
+
+
+
+```{r fig.width=14.085, fig.height=5.5}
+pp.umap1 <- DimPlot(GEX.seur, label = T, label.size = 6.15, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno1", cols = color.A1) +
+DimPlot(GEX.seur, label = T, label.size = 3.55, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno2")
+
+pp.umap1
+```
+
+
+
+```{r}
+#
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+new_CKO <- c("P07.CKO","P14.CKO","P20.CKO","P21.ABL",
+            "P07.CTL","P14.CTL","P20.CTL","P21.CTL"
+            )
+
+```
+
+
+```{r fig.height=3.5, fig.width=13.05}
+pp.umap2.A2_stage <- DimPlot(subset(GEX.seur, subset = batch %in% new_WT), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 5)
+pp.umap2.A2_stage
+```
+
+```{r fig.height=6.3, fig.width=11.65}
+#
+pp.umap2.A2_CKOp <- DimPlot(subset(GEX.seur, subset = batch_new %in% new_CKO), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 4)
+
+pp.umap2.A2_CKOp
+```
+
+
+## modeling            
+
+
+new modeling for EpC integrated data              
+
+
+##### selecting filtered state-DEGs as features,       
+##### using custom PCA + linear regression for modeling                  
+
+
+
+### features                  
+
+```{r}
+# processing DEG result
+#   define a function to do it 
+df2list <- function(DEG_df,
+                    Pcut=0.01,
+                    Save=F,
+                    SaveN="Test"){
+  Type <- unique(DEG_df$Anno)
+  Cnt <- unique(DEG_df$cluster)
+  
+  DEG_list <- list()
+  
+  for(ccc in Type){
+    DEG_list[[ccc]] <- list()
+    for(ttt in Cnt){
+      DEG_list[[ccc]][[ttt]] <- (DEG_df %>% filter(Anno==ccc & 
+                                                   cluster==ttt &
+                                                   p_val_adj<Pcut))$gene
+      if(Save==T){
+        write.table(DEG_list[[ccc]][[ttt]], paste0(SaveN,".",ccc,".",ttt,".txt"),
+                    col.names = F, row.names = F, quote = F)
+      }  
+    }
+  }
+  
+  return(DEG_list)
+}
+```
+
+
+```{r}
+DEG_table.stages <- read.csv("./Anno1_DEGs/Stage/Stage_WT.DEGs_Anno1.csv", header = T)
+
+DEG_list.stages <- df2list(DEG_df = DEG_table.stages,
+                           Pcut = 0.01,
+                           #Save = T,
+                           SaveN = "")
+```
+
+
+```{r}
+#DEG_list.stages
+```
+
+
+```{r}
+var.DEG <- unique(as.vector(unlist(DEG_list.stages$All)))
+length(var.DEG)
+```
+
+```{r fig.width=7.6 ,fig.height=4}
+library(UpSetR)
+upset(fromList( list(var.Integration=VariableFeatures(GEX.seur, assay = "integrated"),
+                     var.DEG=var.DEG) ),
+      order.by = 'freq', nsets = 10, point.size=3.5, line.size =1, text.scale = 2)
+  
+grid::grid.text("varible testing",x = 0.65, y=0.985, gp=grid::gpar(fontsize=16))
+```
+
+
+
+```{r}
+# filtering 
+DIG <- grep(paste0("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|",
+                   "^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^Egr|^Isg|^Stat|^Ifi|-ps|^H2-|",
+                   "^Atp|^H2|^Rna|os$|",
+                   "^AA|^AC|^AI|^AU|^AW|^AY|^B1|^BB|^BC|^D1|^D6|^C4|^Gm|^Hist|^Lars|Rik$|Rik2$|Sor$|^tdT|EGFP$"),
+            var.DEG,value = T)
+
+# sex-relaged genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+
+```{r eval=FALSE, include=FALSE}
+options(max.print = 5000000)
+```
+
+
+```{r}
+# features         
+var.feat <- setdiff(var.DEG, c(DIG,CC_gene,SRG))
+length(var.feat)
+```
+
+```{r}
+head(var.feat,300)
+```
+
+```{r}
+"Hmgcs2" %in% var.feat
+"Lgr5" %in% var.feat
+"Sox4" %in% var.feat
+```
+
+```{r}
+sort(grep("^Slc",var.feat, value = T))
+```
+
+
+```{r eval=FALSE, fig.height=4, fig.width=7.6, include=FALSE}
+#library(PLHT)
+
+upset(fromList( list(old.feat=rownames(PLHT::mat.coef.EpC),
+                     var.feat=var.feat) ),
+      order.by = 'freq', nsets = 10, point.size=3.5, line.size =1, text.scale = 2)
+  
+grid::grid.text("varible testing",x = 0.65, y=0.985, gp=grid::gpar(fontsize=16))
+```
+
+
+```{r}
+DEG_list.All <- DEG_list.stages$All
+
+lapply(DEG_list.All, length)
+```
+
+```{r}
+DEG_list.All.s <- lapply(DEG_list.All, function(x){
+  x[x %in% var.feat]
+})
+
+lapply(DEG_list.All.s, length)
+```
+
+```{r eval=FALSE, include=FALSE}
+for(NN in names(DEG_list.All.s)){
+  
+  write.table(DEG_list.All.s[[NN]], paste0("./Trajectory/DEGs_GO/DEG.stages_All.",NN,".txt"), 
+              row.names = F, col.names = F, quote = F)
+  
+}
+```
+
+
+
+
+### modeling               
+
+
+```{r}
+# subset seur obj with filtered features       
+st0.seur <- subset(GEX.seur, features = var.feat)
+VariableFeatures(st0.seur) <- var.feat
+st0.seur
+```
+
+```{r}
+st0.seur <- ScaleData(st0.seur, features = rownames(st0.seur))
+```
+
+
+#### stage-train        
+         
+```{r}
+# stage only
+st1.seur <- subset(st0.seur, subset= batch_new %in% c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT"))
+st1.seur
+```
+
+```{r}
+st1.seur <- ScaleData(st1.seur, features = rownames(st1.seur), do.scale = T, do.center = T)
+```
+
+```{r}
+st1.seur@assays$SCT@scale.data[1:5,1:5]
+```
+
+```{r}
+st1.pc.data <- t(scale(t(st1.seur@assays$SCT@data),center = F))
+dim(st1.pc.data)
+st1.pc.data[1:5,1:5]
+```
+
+```{r}
+st1.seur <- RunPCA(st1.seur, assay = "SCT", features = rownames(st1.seur))
+```
+
+
+```{r fig.width=6, fig.height=4}
+ElbowPlot(st1.seur,ndims = 50)
+```
+
+
+most variances enriched in top5-10 PCs, check top6         
+           
+
+```{r}
+#GEX.seur@reductions$pca@cell.embeddings[1:5,1:6]
+```
+
+
+```{r}
+st1.seur@meta.data[,paste0("PC_",1:10)] <- st1.seur@reductions$pca@cell.embeddings[,1:10]
+```
+
+
+```{r paged.print=FALSE}
+head(st1.seur@meta.data)
+```
+
+```{r fig.width=6.9, fig.height=5.6}
+raw.PC12.Anno <- ggplot(as.data.frame(st1.seur@meta.data), aes(x = PC_1, y = PC_2, color = Anno1)) + 
+  ggbeeswarm::geom_quasirandom(groupOnX = FALSE, alpha=0.75) +
+    #ggthemes::scale_color_tableau() + 
+  scale_color_manual(values = color.A1) +
+  theme_classic() +
+    xlab("PC1") + ylab("PC2") + ggtitle("PCA of 2,211 filtered features")
+
+raw.PC34.Anno <- ggplot(as.data.frame(st1.seur@meta.data), aes(x = PC_3, y = PC_4, color = Anno1)) + 
+  ggbeeswarm::geom_quasirandom(groupOnX = FALSE, alpha=0.75) +
+    #ggthemes::scale_color_tableau() + 
+  scale_color_manual(values = color.A1) +
+  theme_classic() +
+    xlab("PC3") + ylab("PC4") + ggtitle("PCA of 2,211 filtered features")
+
+raw.PC56.Anno <- ggplot(as.data.frame(st1.seur@meta.data), aes(x = PC_5, y = PC_6, color = Anno1)) + 
+  ggbeeswarm::geom_quasirandom(groupOnX = FALSE, alpha=0.75) +
+    #ggthemes::scale_color_tableau() + 
+  scale_color_manual(values = color.A1) +
+  theme_classic() +
+    xlab("PC5") + ylab("PC6") + ggtitle("PCA of 2,211 filtered features")
+```
+
+```{r fig.width=6.9, fig.height=5.6}
+raw.PC12.stage <- ggplot(as.data.frame(st1.seur@meta.data), aes(x = PC_1, y = PC_2, color = batch_new)) + 
+  ggbeeswarm::geom_quasirandom(groupOnX = FALSE, alpha=0.75) +
+    #ggthemes::scale_color_tableau() + 
+  theme_classic() +
+    xlab("PC1") + ylab("PC2") + ggtitle("PCA of 2,211 filtered features")
+
+raw.PC34.stage <- ggplot(as.data.frame(st1.seur@meta.data), aes(x = PC_3, y = PC_4, color = batch_new)) + 
+  ggbeeswarm::geom_quasirandom(groupOnX = FALSE, alpha=0.75) +
+    #ggthemes::scale_color_tableau() + 
+  theme_classic() +
+    xlab("PC3") + ylab("PC4") + ggtitle("PCA of 2,211 filtered features")
+
+raw.PC56.stage <- ggplot(as.data.frame(st1.seur@meta.data), aes(x = PC_5, y = PC_6, color = batch_new)) + 
+  ggbeeswarm::geom_quasirandom(groupOnX = FALSE, alpha=0.75) +
+    #ggthemes::scale_color_tableau() + 
+  theme_classic() +
+    xlab("PC5") + ylab("PC6") + ggtitle("PCA of 2,211 filtered features")
+```
+
+
+##### explore the top PCs        
+
+```{r fig.width=18,fig.height=10}
+cowplot::plot_grid(plotlist = list(raw.PC12.Anno,raw.PC34.Anno,raw.PC56.Anno,
+                                   raw.PC12.stage,raw.PC34.stage,raw.PC56.stage),ncol = 3)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("Trajectory/raw.PC1_6.pdf",
+       plot = cowplot::plot_grid(plotlist = list(raw.PC12.Anno,raw.PC34.Anno,raw.PC56.Anno,
+                                   raw.PC12.stage,raw.PC34.stage,raw.PC56.stage),ncol = 3),
+       width = 18,height = 10)
+```                    
+
+
+##### plot PCs' mean/median to make it intuitive            
+
+```{r}
+raw.PC.mean_median <- list()
+
+raw.PC.mean_median[[1]] <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=mean(PC_1),n2=mean(PC_2),n3=mean(PC_3),n4=mean(PC_4),n5=mean(PC_5),n6=mean(PC_6)) %>%
+  ggplot(aes(x = n1, y=n2, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC mean") + theme_classic2()
+
+raw.PC.mean_median[[2]] <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=mean(PC_1),n2=mean(PC_2),n3=mean(PC_3),n4=mean(PC_4),n5=mean(PC_5),n6=mean(PC_6)) %>%
+  ggplot(aes(x = n3, y=n4, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC mean") + theme_classic2()
+
+raw.PC.mean_median[[3]] <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=mean(PC_1),n2=mean(PC_2),n3=mean(PC_3),n4=mean(PC_4),n5=mean(PC_5),n6=mean(PC_6)) %>%
+  ggplot(aes(x = n5, y=n6, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC mean") + theme_classic2()
+
+raw.PC.mean_median[[4]] <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=median(PC_1),n2=median(PC_2),n3=median(PC_3),n4=median(PC_4),n5=median(PC_5),n6=median(PC_6)) %>%
+  ggplot(aes(x = n1, y=n2, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC median") + theme_classic2()
+
+raw.PC.mean_median[[5]] <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=median(PC_1),n2=median(PC_2),n3=median(PC_3),n4=median(PC_4),n5=median(PC_5),n6=median(PC_6)) %>%
+  ggplot(aes(x = n3, y=n4, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC median") + theme_classic2()
+
+raw.PC.mean_median[[6]] <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=median(PC_1),n2=median(PC_2),n3=median(PC_3),n4=median(PC_4),n5=median(PC_5),n6=median(PC_6)) %>%
+  ggplot(aes(x = n5, y=n6, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC median") + theme_classic2()
+```
+
+
+```{r fig.width=13.5,fig.height=6.75}
+cowplot::plot_grid(plotlist = raw.PC.mean_median,ncol = 3)
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("Trajectory/raw.PC1_6.mean_median.pdf",
+       plot = cowplot::plot_grid(plotlist = raw.PC.mean_median,ncol = 3),
+       width = 13.5,height = 6.75)
+``` 
+
+
+```{r  fig.width=13.5,fig.height=8.2}
+pp.PC_dist <- cowplot::plot_grid(
+as.data.frame(st1.seur@meta.data) %>% select(batch_new, 
+                                       PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>% 
+  ggplot(aes(x=PC_1,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st1.seur@meta.data) %>% select(batch_new, 
+                                       PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>% 
+  ggplot(aes(x=-PC_2,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st1.seur@meta.data) %>% select(batch_new, 
+                                       PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st1.seur@meta.data) %>% select(batch_new, 
+                                       PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>% 
+  ggplot(aes(x=PC_4,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st1.seur@meta.data) %>% select(batch_new, 
+                                       PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st1.seur@meta.data) %>% select(batch_new, 
+                                       PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>% 
+  ggplot(aes(x=-PC_6,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+ncol = 3)
+pp.PC_dist
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("Trajectory/raw.PC1_6.distribution.pdf",
+       plot = pp.PC_dist,
+       width = 13.5,height = 8.15)
+``` 
+
+
+```{r fig.width=4.5,fig.height=3.375}
+as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=mean(PC_1),n2=mean(PC_2),n3=mean(PC_3),n4=mean(PC_4),n5=mean(PC_5),n6=mean(PC_6)) %>%
+  ggplot(aes(x = n1, y=n5, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC mean") + theme_classic2()
+
+as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=median(PC_1),n2=median(PC_2),n3=median(PC_3),n4=median(PC_4),n5=median(PC_5),n6=median(PC_6)) %>%
+  ggplot(aes(x = n1, y=n5, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC median") + theme_classic2()
+```
+
+
+```{r fig.width=4.5,fig.height=3.375}
+as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=mean(PC_1),n2=mean(PC_2),n3=mean(PC_3),n4=mean(PC_4),n5=mean(PC_5),n6=mean(PC_6)) %>%
+  ggplot(aes(x = n1, y=n3, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC mean") + theme_classic2()
+
+as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=median(PC_1),n2=median(PC_2),n3=median(PC_3),n4=median(PC_4),n5=median(PC_5),n6=median(PC_6)) %>%
+  ggplot(aes(x = n1, y=n3, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC median") + theme_classic2()
+```
+
+
+
+```{r fig.width=4.5,fig.height=3.375}
+as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=mean(PC_1),n2=mean(PC_2),n3=mean(PC_3),n4=mean(PC_4),n5=mean(PC_5),n6=mean(PC_6)) %>%
+  ggplot(aes(x = n3, y=n5, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC mean") + theme_classic2()
+
+as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(n1=median(PC_1),n2=median(PC_2),n3=median(PC_3),n4=median(PC_4),n5=median(PC_5),n6=median(PC_6)) %>%
+  ggplot(aes(x = n3, y=n5, color=batch_new, label=batch_new)) + geom_point() + geom_text_repel(show.legend = F) + labs(title="PC median") + theme_classic2()
+```
+
+
+
+manually select PC1/3/5 for regression           
+
+
+```{r paged.print=FALSE}
+train_data <- data.frame(time=c(0,7,14,21,28))
+#train_data <- data.frame(time=c(0,1,2,3,4))
+  
+median.table <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,PC_1,PC_2,PC_3,PC_4,PC_5,PC_6) %>%
+  group_by(batch_new) %>% 
+  summarize(PC1=median(PC_1),PC2=median(PC_2),PC3=median(PC_3),PC4=median(PC_4),PC5=median(PC_5),PC6=median(PC_6))
+
+train_data[,c("PC1","PC2","PC3","PC4","PC5","PC6")] <- median.table[,c("PC1","PC2","PC3","PC4","PC5","PC6")]
+rownames(train_data) <- median.table$batch_new
+
+train_data
+```
+
+
+### modification                    
+
+
+add quantile 1/4 3/4 for more sampling,                  
+add cellnum as weight            
+
+```{r paged.print=FALSE}
+cellnum <- table(as.character(st1.seur$batch_new))
+cellnum
+```
+
+```{r}
+quantile_weights <- c(lower=1, median=2, upper=1)
+quantile_weights
+```
+
+```{r}
+time.point <- c(P00.WT=0,P07.WT=7,P14.WT=14,P21.WT=21,P28.WT=28)
+time.point
+```
+
+
+
+```{r}
+new_WT
+```
+
+
+```{r}
+# 
+summarize_timepoint <- function(data, stage_name) {
+  subset_data <- data[data$batch_new == stage_name, ]
+  data.frame(
+    stage = stage_name,
+    quantile = c("lower", "median", "upper"),
+    PC1 = quantile(subset_data$PC_1, c(0.25, 0.5, 0.75)),
+    PC3 = quantile(subset_data$PC_3, c(0.25, 0.5, 0.75)),
+    PC5 = quantile(subset_data$PC_5, c(0.25, 0.5, 0.75))
+  )
+}
+
+# 
+train_data_enhanced <- do.call(rbind, lapply(new_WT, 
+                                             summarize_timepoint, 
+                                             data = st1.seur@meta.data))
+
+train_data_enhanced$time <- time.point[train_data_enhanced$stage]
+train_data_enhanced$weight <- cellnum[train_data_enhanced$stage] * quantile_weights[train_data_enhanced$quantile]
+```
+
+
+
+```{r paged.print=FALSE}
+train_data_enhanced
+```
+
+
+
+```{r}
+#cellnum[train_data_enhanced$stage] * quantile_weights[train_data_enhanced$quantile]
+```
+
+```{r paged.print=FALSE}
+train_ctd_e <- train_data_enhanced
+
+train_ctd_e[,c("PC1","PC3","PC5")] <- sweep(as.matrix(train_ctd_e[,c("PC1","PC3","PC5")]),
+                                            2,
+                                            as.matrix(train_ctd_e[2,c("PC1","PC3","PC5")]),
+                                            "-")
+train_ctd_e
+
+```
+
+
+```{r eval=FALSE, include=FALSE}
+write.csv(train_data_enhanced, "./Trajectory/train_data.csv", row.names = F)
+write.csv(train_ctd_e, "./Trajectory/train_data.centered.csv", row.names = F)
+```
+
+
+
+```{r}
+model.m1 <- lm(time ~ PC1 + PC3 + PC5 - 1,
+               data = train_ctd_e,
+               weights = weight)
+```
+
+
+```{r}
+model.m1
+```
+
+
+```{r}
+summary(model.m1)
+```
+
+```{r}
+lm.influence(model.m1)
+```
+
+
+```{r}
+model.m2 <- step(model.m1)
+```
+
+```{r}
+model.m2
+```
+
+```{r eval=FALSE, include=FALSE}
+#saveRDS(model.m2, "./Trajectory/modeling/PLHT.EpC.model.rds")
+```
+
+
+```{r}
+summary(model.m2)
+```
+
+```{r}
+model.m1
+```
+
+
+```{r}
+st1.seur@meta.data$Tc <-   -0.1665*(st1.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                           -1.3144*(st1.seur@meta.data$PC_3-train_data$PC3[1]) + 
+                           2.7727*(st1.seur@meta.data$PC_5-train_data$PC5[1]) 
+```
+
+
+```{r fig.width=6, fig.height=6}
+raw.Tc.1 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic() 
+raw.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+raw.Tc.2 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 1.85, alpha=0.6) +
+  geom_density(alpha=0.5) +
+  #facet_grid(batch_new ~.) +
+  theme_classic()  + 
+  annotate(geom="text", x= -25.5, y= 0.0415, hjust = 0, 
+           label="Score.median\nP00: 0.101\nP07: 6.97\nP14: 13.8\nP21: 22.7\nP28: 24.7")
+raw.Tc.2
+```
+
+
+```{r paged.print=FALSE}
+st1.seur@meta.data %>% 
+  select(batch_new,Tc) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc)) 
+```
+
+
+```{r}
+model.m2
+```
+
+
+```{r}
+st1.seur@meta.data$Tc <-   #*(st1.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                           -1.31*(st1.seur@meta.data$PC_3-train_data$PC3[1]) + 
+                           2.36*(st1.seur@meta.data$PC_5-train_data$PC5[1])
+```
+
+
+```{r fig.width=6, fig.height=6}
+raw.Tc.1 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic() 
+raw.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+raw.Tc.2 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 1.85, alpha=0.6) +
+  geom_density(alpha=0.5) +
+  #facet_grid(batch_new ~.) +
+  theme_classic()  + 
+  annotate(geom="text", x= -22.5, y= 0.05, hjust = 0, 
+           label="Score.median\nP00: -0.112\nP07: 6.83\nP14: 14.1\nP21: 22.5\nP28: 24.2")  + 
+  annotate(geom="text", x= 42.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP00-07: < 2.2e-16\nP07-14: < 2.2e-16\nP14-21: < 2.2e-16\nP21-28: 6.454e-06")
+raw.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+raw.Tc.3 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,color=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 1.85, alpha=0.6) +
+  geom_density(alpha=0.5, size = 1.25) +
+  #facet_grid(batch_new ~.) +
+  theme_classic()  + 
+  annotate(geom="text", x= -22.5, y= 0.05, hjust = 0, 
+           label="Score.median\nP00: -0.112\nP07: 6.83\nP14: 14.1\nP21: 22.5\nP28: 24.2")  + 
+  annotate(geom="text", x= 42.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP00-07: < 2.2e-16\nP07-14: < 2.2e-16\nP14-21: < 2.2e-16\nP21-28: 6.454e-06")
+raw.Tc.3
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/score.stage.Tc.1.pdf",
+       plot = raw.Tc.1,
+       width = 6,height = 6)
+ggsave("./Trajectory/score.stage.Tc.2.pdf",
+       plot = raw.Tc.2,
+       width = 9,height = 4)
+ggsave("./Trajectory/score.stage.Tc.3.pdf",
+       plot = raw.Tc.3,
+       width = 9,height = 4)
+```
+
+
+
+```{r paged.print=FALSE}
+st1.seur@meta.data %>% 
+  select(batch_new,Tc) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc)) 
+```
+
+```{r}
+model.m2
+```
+
+```{r}
+model.m2s <- lm(time ~ PC3 + PC5 - 1,
+               data = train_ctd_e,
+               weights = weight)
+model.m2s
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P00.WT"))$Tc,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P07.WT"))$Tc)
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P07.WT"))$Tc,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P14.WT"))$Tc)
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P14.WT"))$Tc,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P21.WT"))$Tc)
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P21.WT"))$Tc,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P28.WT"))$Tc)
+```
+
+
+
+### testing            
+
+
+#### P07-CKO              
+
+
+```{r}
+# P07
+st2_P07.seur <- subset(st0.seur, subset= batch_new %in% c("P07.CTL","P07.CKO"))
+st2_P07.seur
+```
+
+```{r}
+st2_P07.seur <- ScaleData(st2_P07.seur, features = rownames(st2_P07.seur), do.scale = T, do.center = T)
+```
+
+##### custome PCA             
+
+```{r}
+## custom PCs = t(scaled expression matrix) .*  (pre-built PCA coefficient matrix)
+#
+st2_P07.mapping <- t(as.matrix(st2_P07.seur@assays$SCT@scale.data)) %*% st1.seur@reductions$pca@feature.loadings[,]
+st2_P07.seur@meta.data[,paste0("PC_",1:10)] <- st2_P07.mapping[,1:10]
+```
+
+
+```{r fig.width=12, fig.height=6}
+mapping.P07.sortPC.1 <- cowplot::plot_grid(
+as.data.frame(st2_P07.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P07.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P07.sortPC.1
+```
+
+
+```{r fig.width=12, fig.height=4}
+mapping.P07.sortPC.2 <- cowplot::plot_grid(
+as.data.frame(st2_P07.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P07.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P07.sortPC.2
+```
+
+```{r paged.print=FALSE}
+P07.check <- as.data.frame(st2_P07.seur@meta.data) %>% 
+  select(batch_new,PC_3,PC_5) %>%
+  group_by(batch_new) %>% 
+  summarize(n3=median(PC_3),n5=median(PC_5))
+
+P07.check
+```
+
+```{r}
+P07.check[P07.check$batch_new == "P07.CKO",]$n3
+P07.check[P07.check$batch_new == "P07.CKO",]$n5
+```
+
+```{r}
+st2_P07.seur@meta.data$Tc <-     #*(st2_P07.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                             -1.31*(st2_P07.seur@meta.data$PC_3 - P07.check[P07.check$batch_new == "P07.CKO",]$n3) + 
+                              2.36*(st2_P07.seur@meta.data$PC_5 - P07.check[P07.check$batch_new == "P07.CKO",]$n5)
+```
+
+
+```{r fig.width=6, fig.height=6}
+mapping.P07.Tc.1 <- as.data.frame(st2_P07.seur@meta.data) %>% select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 1.35, alpha=0.9) + scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic()
+mapping.P07.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P07.Tc.2 <- as.data.frame(st2_P07.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 22.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP07.CKO-CTL: 0.7425")
+mapping.P07.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P07.Tc.3 <- as.data.frame(st2_P07.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5, size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 22.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP07.CKO-CTL: 0.7425")
+mapping.P07.Tc.3
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P07.seur@meta.data) %>% filter(batch_new== "P07.CKO"))$Tc,
+            y=(as.data.frame(st2_P07.seur@meta.data) %>% filter(batch_new== "P07.CTL"))$Tc) 
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/score.P07_CKO.Tc.1.pdf",
+       plot = mapping.P07.Tc.1,
+       width = 6,height = 6)
+ggsave("./Trajectory/score.P07_CKO.Tc.2.pdf",
+       plot = mapping.P07.Tc.2,
+       width = 9,height = 4)
+ggsave("./Trajectory/score.P07_CKO.Tc.3.pdf",
+       plot = mapping.P07.Tc.3,
+       width = 9,height = 4)
+```
+
+
+#### P14-CKO              
+
+
+```{r}
+# P14
+st2_P14.seur <- subset(st0.seur, subset= batch_new %in% c("P14.CTL","P14.CKO"))
+st2_P14.seur
+```
+
+```{r}
+st2_P14.seur <- ScaleData(st2_P14.seur, features = rownames(st2_P14.seur), do.scale = T, do.center = T)
+```
+
+##### custome PCA             
+
+```{r}
+## custom PCs = t(scaled expression matrix) .*  (pre-built PCA coefficient matrix)
+#
+st2_P14.mapping <- t(as.matrix(st2_P14.seur@assays$SCT@scale.data)) %*% st1.seur@reductions$pca@feature.loadings[,]
+st2_P14.seur@meta.data[,paste0("PC_",1:10)] <- st2_P14.mapping[,1:10]
+```
+
+
+```{r fig.width=12, fig.height=6}
+mapping.P14.sortPC.1 <- cowplot::plot_grid(
+as.data.frame(st2_P14.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P14.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P14.sortPC.1
+```
+
+
+```{r fig.width=12, fig.height=4}
+mapping.P14.sortPC.2 <- cowplot::plot_grid(
+as.data.frame(st2_P14.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P14.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P14.sortPC.2
+```
+
+```{r paged.print=FALSE}
+P14.check <- as.data.frame(st2_P14.seur@meta.data) %>% 
+  select(batch_new,PC_3,PC_5) %>%
+  group_by(batch_new) %>% 
+  summarize(n3=median(PC_3),n5=median(PC_5))
+
+P14.check
+```
+
+```{r}
+P14.check[P14.check$batch_new == "P14.CKO",]$n3
+P14.check[P14.check$batch_new == "P14.CKO",]$n5
+```
+
+```{r}
+st2_P14.seur@meta.data$Tc <-     #*(st2_P14.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                             -1.31*(st2_P14.seur@meta.data$PC_3 - P14.check[P14.check$batch_new == "P14.CKO",]$n3) + 
+                              2.36*(st2_P14.seur@meta.data$PC_5 - P14.check[P14.check$batch_new == "P14.CKO",]$n5)
+```
+
+
+```{r fig.width=6, fig.height=6}
+mapping.P14.Tc.1 <- as.data.frame(st2_P14.seur@meta.data) %>% select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 1.35, alpha=0.9) + scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic()
+mapping.P14.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P14.Tc.2 <- as.data.frame(st2_P14.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 22.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP14.CKO-CTL: 0.00058")
+mapping.P14.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P14.Tc.3 <- as.data.frame(st2_P14.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5,size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 22.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP14.CKO-CTL: 0.00058")
+mapping.P14.Tc.3
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P14.seur@meta.data) %>% filter(batch_new== "P14.CKO"))$Tc,
+            y=(as.data.frame(st2_P14.seur@meta.data) %>% filter(batch_new== "P14.CTL"))$Tc) 
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/score.P14_CKO.Tc.1.pdf",
+       plot = mapping.P14.Tc.1,
+       width = 6,height = 6)
+ggsave("./Trajectory/score.P14_CKO.Tc.2.pdf",
+       plot = mapping.P14.Tc.2,
+       width = 9,height = 4)
+ggsave("./Trajectory/score.P14_CKO.Tc.3.pdf",
+       plot = mapping.P14.Tc.3,
+       width = 9,height = 4)
+```
+
+
+
+#### P20-CKO              
+
+
+```{r}
+# P20
+st2_P20.seur <- subset(st0.seur, subset= batch_new %in% c("P20.CTL","P20.CKO"))
+st2_P20.seur
+```
+
+```{r}
+st2_P20.seur <- ScaleData(st2_P20.seur, features = rownames(st2_P20.seur), do.scale = T, do.center = T)
+```
+
+##### custome PCA             
+
+```{r}
+## custom PCs = t(scaled expression matrix) .*  (pre-built PCA coefficient matrix)
+#
+st2_P20.mapping <- t(as.matrix(st2_P20.seur@assays$SCT@scale.data)) %*% st1.seur@reductions$pca@feature.loadings[,]
+st2_P20.seur@meta.data[,paste0("PC_",1:10)] <- st2_P20.mapping[,1:10]
+```
+
+
+```{r fig.width=12, fig.height=6}
+mapping.P20.sortPC.1 <- cowplot::plot_grid(
+as.data.frame(st2_P20.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P20.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P20.sortPC.1
+```
+
+
+```{r fig.width=12, fig.height=4}
+mapping.P20.sortPC.2 <- cowplot::plot_grid(
+as.data.frame(st2_P20.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P20.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P20.sortPC.2
+```
+
+```{r paged.print=FALSE}
+P20.check <- as.data.frame(st2_P20.seur@meta.data) %>% 
+  select(batch_new,PC_3,PC_5) %>%
+  group_by(batch_new) %>% 
+  summarize(n3=median(PC_3),n5=median(PC_5))
+
+P20.check
+```
+
+```{r}
+P20.check[P20.check$batch_new == "P20.CKO",]$n3
+P20.check[P20.check$batch_new == "P20.CKO",]$n5
+```
+
+```{r}
+st2_P20.seur@meta.data$Tc <-     #*(st2_P20.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                             -1.31*(st2_P20.seur@meta.data$PC_3 - P20.check[P20.check$batch_new == "P20.CKO",]$n3) + 
+                              2.36*(st2_P20.seur@meta.data$PC_5 - P20.check[P20.check$batch_new == "P20.CKO",]$n5)
+```
+
+
+```{r fig.width=6, fig.height=6}
+mapping.P20.Tc.1 <- as.data.frame(st2_P20.seur@meta.data) %>% select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 1.35, alpha=0.9) + scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic()
+mapping.P20.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P20.Tc.2 <- as.data.frame(st2_P20.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 22.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP20.CKO-CTL: < 2.2e-16")
+mapping.P20.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P20.Tc.3 <- as.data.frame(st2_P20.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5,size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 22.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP20.CKO-CTL: < 2.2e-16")
+mapping.P20.Tc.3
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P20.seur@meta.data) %>% filter(batch_new== "P20.CKO"))$Tc,
+            y=(as.data.frame(st2_P20.seur@meta.data) %>% filter(batch_new== "P20.CTL"))$Tc) 
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/score.P20_CKO.Tc.1.pdf",
+       plot = mapping.P20.Tc.1,
+       width = 6,height = 6)
+ggsave("./Trajectory/score.P20_CKO.Tc.2.pdf",
+       plot = mapping.P20.Tc.2,
+       width = 9,height = 4)
+ggsave("./Trajectory/score.P20_CKO.Tc.3.pdf",
+       plot = mapping.P20.Tc.3,
+       width = 9,height = 4)
+```
+
+
+#### P21-ABL                        
+
+
+```{r}
+# P21
+st2_P21.seur <- subset(st0.seur, subset= batch_new %in% c("P21.CTL","P21.ABL"))
+st2_P21.seur
+```
+
+```{r}
+st2_P21.seur <- ScaleData(st2_P21.seur, features = rownames(st2_P21.seur), do.scale = T, do.center = T)
+```
+
+##### custome PCA             
+
+```{r}
+## custom PCs = t(scaled expression matrix) .*  (pre-built PCA coefficient matrix)
+#
+st2_P21.mapping <- t(as.matrix(st2_P21.seur@assays$SCT@scale.data)) %*% st1.seur@reductions$pca@feature.loadings[,]
+st2_P21.seur@meta.data[,paste0("PC_",1:10)] <- st2_P21.mapping[,1:10]
+```
+
+
+```{r fig.width=12, fig.height=6}
+mapping.P21.sortPC.1 <- cowplot::plot_grid(
+as.data.frame(st2_P21.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P21.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 0.85, alpha=0.9) +scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) + 
+  facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P21.sortPC.1
+```
+
+
+```{r fig.width=12, fig.height=4}
+mapping.P21.sortPC.2 <- cowplot::plot_grid(
+as.data.frame(st2_P21.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=-PC_3,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+as.data.frame(st2_P21.seur@meta.data) %>% select(batch_new,
+                                       PC_3,PC_5) %>% 
+  ggplot(aes(x=PC_5,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.9) +
+  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.5) + 
+  #facet_grid(batch_new ~.) +
+  theme_classic(),
+
+ncol = 2)
+mapping.P21.sortPC.2
+```
+
+```{r paged.print=FALSE}
+P21.check <- as.data.frame(st2_P21.seur@meta.data) %>% 
+  select(batch_new,PC_3,PC_5) %>%
+  group_by(batch_new) %>% 
+  summarize(n3=median(PC_3),n5=median(PC_5))
+
+P21.check
+```
+
+```{r}
+P21.check[P21.check$batch_new == "P21.ABL",]$n3
+P21.check[P21.check$batch_new == "P21.ABL",]$n5
+```
+
+```{r}
+st2_P21.seur@meta.data$Tc <-     #*(st2_P21.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                             -1.31*(st2_P21.seur@meta.data$PC_3 - P21.check[P21.check$batch_new == "P21.ABL",]$n3) + 
+                              2.36*(st2_P21.seur@meta.data$PC_5 - P21.check[P21.check$batch_new == "P21.ABL",]$n5)
+```
+
+
+```{r fig.width=6, fig.height=6}
+mapping.P21.Tc.1 <- as.data.frame(st2_P21.seur@meta.data) %>% select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_histogram(binwidth = 1.35, alpha=0.9) + scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  geom_density(alpha=0.2) +
+  facet_grid(batch_new ~.) +
+  theme_classic()
+mapping.P21.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P21.Tc.2 <- as.data.frame(st2_P21.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 18.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP21.ABL-CTL: 6.31e-12")
+mapping.P21.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.P21.Tc.3 <- as.data.frame(st2_P21.seur@meta.data) %>% 
+  select(batch_new,Tc) %>% 
+  ggplot(aes(x=Tc,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5,size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 18.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP21.ABL-CTL: 6.31e-12")
+mapping.P21.Tc.3
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P21.seur@meta.data) %>% filter(batch_new== "P21.ABL"))$Tc,
+            y=(as.data.frame(st2_P21.seur@meta.data) %>% filter(batch_new== "P21.CTL"))$Tc) 
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/score.P21_ABL.Tc.1.pdf",
+       plot = mapping.P21.Tc.1,
+       width = 6,height = 6)
+ggsave("./Trajectory/score.P21_ABL.Tc.2.pdf",
+       plot = mapping.P21.Tc.2,
+       width = 9,height = 4)
+ggsave("./Trajectory/score.P21_ABL.Tc.3.pdf",
+       plot = mapping.P21.Tc.3,
+       width = 9,height = 4)
+```
+
+
+## test mapping                             
+
+
+### public GSE112205            
+
+```{r}
+test.seur <- readRDS("I:/Shared_win/projects/202310_Kdm6bEpC/public.single/GSE112205/GSE112205.processed.rds")
+test.seur
+```
+
+```{r fig.height=4.5, fig.width=11.5}
+color.t1 <- c("#47793A","#A5D28D","#4966A6","#B01E21","#D0D0D0","#631B42","#D77021")
+
+pp.umap.ref <- DimPlot(test.seur, reduction = "tsne", label = F, repel = T, group.by = "Anno", cols = color.t1, pt.size = 0.2) + 
+  DimPlot(test.seur, reduction = "tsne", label = F, group.by = "condition", cols = c("darkblue","darkred"), pt.size = 0.1)
+
+pp.umap.ref
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/test.mapping/GSE112205/test.ref.umap.pdf",
+       width = 11.5, height = 4.5,
+       plot = pp.umap.ref)
+```
+
+
+```{r}
+stat_Anno <- test.seur@meta.data[,c("condition", "replicate", "Anno")]
+stat_Anno$Anno <- factor(stat_Anno$Anno,
+                         levels = c("Enterocyte","EEC","Goblet","Paneth",
+                                    "Stem","TA","Tuft"))
+
+stat_Anno.s <- stat_Anno %>%
+  group_by(condition,replicate,Anno) %>%
+  summarise(count=n()) %>%
+  mutate(prop= count/sum(count)) %>%
+  ungroup()
+```
+
+```{r fig.width=5.6, fig.height=3.5}
+pcom.cnt <- stat_Anno.s %>% 
+  ggplot(aes(x = Anno, y = 100*prop, color=condition)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  theme_classic(base_size = 15) + 
+  scale_color_manual(values = c("darkblue","darkred"), name="") +
+  labs(title="Cell Composition", y="Proportion") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 12.6)) +
+  
+  geom_point(aes(x=Anno, y=100*prop, color=condition),
+             position = position_dodge(0.75),
+             shape=16,alpha=0.75,size=1.75,
+             stroke=0.15, show.legend = F)
+pcom.cnt
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/test.mapping/GSE112205/test.ref.composition.pdf",
+       width = 5.6, height = 3.5,
+       plot = pcom.cnt)
+```
+
+
+```{r message=FALSE, warning=FALSE}
+# subset seur obj with filtered features       
+test.seur <- subset(test.seur, features = var.feat)
+VariableFeatures(test.seur) <- var.feat
+test.seur
+```
+
+```{r}
+test.seur <- ScaleData(test.seur, features = rownames(test.seur))
+```
+
+```{r paged.print=FALSE}
+coef.test <- st1.seur@reductions$pca@feature.loadings[,]
+coef.test <- coef.test[rownames(test.seur),]
+
+dim(coef.test)
+coef.test[1:5,]
+```
+
+
+
+```{r}
+## custom PCs = t(scaled expression matrix) .*  (pre-built PCA coefficient matrix)
+#
+test.mapping <- t(as.matrix(test.seur@assays$RNA@scale.data)) %*% coef.test
+test.seur@meta.data[,paste0("PC_",1:10)] <- test.mapping[,1:10]
+```
+
+
+
+```{r paged.print=FALSE}
+test.check <- as.data.frame(test.seur@meta.data) %>% 
+  select(condition,PC_3,PC_5) %>%
+  group_by(condition) %>% 
+  summarize(n3=median(PC_3),n5=median(PC_5))
+
+test.check
+```
+
+```{r}
+test.check[test.check$condition == "KO",]$n3
+test.check[test.check$condition == "KO",]$n5
+```
+
+```{r}
+test.seur@meta.data$Tc <-     #*(st2_P21.seur@meta.data$PC_1-train_data$PC1[1]) + 
+                             -1.31*(test.seur@meta.data$PC_3 - test.check[test.check$condition == "KO",]$n3) + 
+                              2.36*(test.seur@meta.data$PC_5 - test.check[test.check$condition == "KO",]$n5)
+```
+
+
+```{r fig.width=6, fig.height=6}
+mapping.test.Tc.1 <- as.data.frame(test.seur@meta.data) %>% select(condition,Tc) %>% 
+  ggplot(aes(x=Tc,fill=condition, y = ..density..)) +
+  geom_histogram(binwidth = 1.35, alpha=0.9) + scale_fill_manual(values = c("darkblue","darkred")) +
+  geom_density(alpha=0.2) +
+  facet_grid(condition ~.) +
+  theme_classic()
+mapping.test.Tc.1
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.test.Tc.2 <- as.data.frame(test.seur@meta.data) %>% 
+  select(condition,Tc) %>% 
+  ggplot(aes(x=Tc,fill=condition, y = ..density..)) +
+  geom_density(alpha=0.45) +  scale_fill_manual(values = c("darkblue","darkred")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 18.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nWT-KO: < 2.2e-16")
+mapping.test.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+mapping.test.Tc.3 <- as.data.frame(test.seur@meta.data) %>% 
+  select(condition,Tc) %>% 
+  ggplot(aes(x=Tc,color=condition, y = ..density..)) +
+  geom_density(alpha=0.45, size=1.25) +  scale_color_manual(values = c("darkblue","darkred")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 18.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nWT-KO: < 2.2e-16")
+mapping.test.Tc.3
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(test.seur@meta.data) %>% filter(condition== "WT"))$Tc,
+            y=(as.data.frame(test.seur@meta.data) %>% filter(condition== "KO"))$Tc) 
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/test.mapping/GSE112205/score.test_ref.Tc.1.pdf",
+       plot = mapping.test.Tc.1,
+       width = 6,height = 6)
+ggsave("./Trajectory/test.mapping/GSE112205/score.test_ref.Tc.2.pdf",
+       plot = mapping.test.Tc.2,
+       width = 9,height = 4)
+ggsave("./Trajectory/test.mapping/GSE112205/score.test_ref.Tc.3.pdf",
+       plot = mapping.test.Tc.3,
+       width = 9,height = 4)
+```
+
+
+
+### local bulk                          
+
+
+#### manu2504.fig6K                  
+
+
+```{r}
+# pre: I:\Shared_win\projects\202504_Kdm6bBrainGut\20240824new\test2.b.rmd 
+
+raw_path="I:/Shared_win/projects/202504_Kdm6bBrainGut/20240824new/"
+```
+
+
+```{r}
+mat.filt <- read.csv(paste0(raw_path,"matrix/RNAseq.SS2_ZXR_20240824.filt_tpm.pc_gene.csv"), row.names = 1)
+# 
+mat.filt <- mat.filt[,grep("CKO.V.3|CKO.C.5",colnames(mat.filt),value = T, invert = T)]
+
+dim(mat.filt)
+```
+
+```{r paged.print=FALSE}
+head(mat.filt)
+```
+
+```{r}
+design <- read.csv(paste0(raw_path,"matrix/design.table.csv"), row.names = 1)
+
+# 
+design <- design[grep("CKO.V.3|CKO.C.5",rownames(design),value = T, invert = T),]
+
+dim(design)
+```
+
+```{r paged.print=FALSE}
+design
+```
+
+```{r}
+mat.crt <- sva::ComBat_seq(counts = as.matrix(mat.filt),
+                           batch = design$batch,
+                           group = design$condition)
+```
+
+```{r}
+pp.PCA <- function(mat,Name="PCA",design, color.cnt ,Color=c("#006BD7","#D7770D","#FF4848")){
+  rv <- rowVars(mat)
+  selt <- order(rv, decreasing = TRUE)[seq_len(2000)]
+  pca2 <- stats::prcomp(t(mat[selt,]), scale.=TRUE, center=TRUE)
+  
+  pca_d <- as.data.frame(pca2$x)
+  
+  pca_d[,"condition"] = design$condition
+  pca_d[,"batch"] = design$batch
+  pca_d[,"replicate"] = design$replicate
+  
+  ggplot(data=pca_d, aes(x=PC1, y=PC2, color=get(color.cnt))) +
+    geom_point(size=3.5) +
+    ggrepel::geom_text_repel(mapping = aes(label=colnames(mat)),size=2.5, max.overlaps = 500) + labs(title = Name) +
+    scale_colour_manual(color.cnt,values = Color) + guides(color=guide_legend(reverse = F)) + theme_classic()
+}
+```
+
+
+```{r}
+color.cnt <- scales::hue_pal()(6)[c(3,2,5,1)]
+names(color.cnt) <- c("CTL.V","CTL.C","CKO.V","CKO.C")
+```
+
+
+```{r include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.r")
+```
+
+```{r fig.width=6.3, fig.height=5}
+pp.PCA(mat = log2(mat.crt+1), design= design,color.cnt = "condition", Color = color.cnt) + labs(title = "batch-corrected")
+```
+
+
+```{r fig.width=6.2, fig.height=5}
+pp.PCA(mat = log2(mat.crt+1), design= design,color.cnt = "batch", Color = scales::hue_pal()(3)) + labs(title = "batch-corrected")
+```
+
+
+```{r fig.width=6.3, fig.height=5}
+pp.PCA(mat = log2(as.matrix(mat.filt)+1), design= design,color.cnt = "condition", Color = color.cnt) + labs(title = "batch-raw")
+```
+
+
+```{r fig.width=6.2, fig.height=5}
+pp.PCA(mat = log2(as.matrix(mat.filt)+1), design= design,color.cnt = "batch", Color = scales::hue_pal()(3)) + labs(title = "batch-raw")
+```
+
+
+```{r eval=FALSE, include=FALSE}
+# old PLHT
+traj.test2.a <- plht(mat = log2(mat.crt+1),
+                     design = design,
+                     stsp = "CKO.V",
+                     scale = "TRUE",
+                     mat.coef.EpC = mat.coef.EpC,
+                     mat.coef.Fib = mat.coef.Fib
+                      )
+```
+
+
+```{r paged.print=FALSE}
+design
+```
+
+
+```{r}
+# now manually do it with new features and new calculation              
+coef.test2 <- st1.seur@reductions$pca@feature.loadings[,]
+
+test2.feat <- rownames(coef.test2)[rownames(coef.test2) %in% rownames(mat.crt)]
+
+matz.crt <- zscore_mat(log2(mat.crt[test2.feat,]+1))
+
+
+test2.PC.EpC <- t(matz.crt) %*% coef.test2[test2.feat,]
+
+Y0 <- median(test2.PC.EpC[design$sample[design$condition %in% c("CKO.V")],"PC_3"])
+Z0 <- median(test2.PC.EpC[design$sample[design$condition %in% c("CKO.V")],"PC_5"])
+
+
+test2.Tc.EpC <- -1.31*(test2.PC.EpC[,"PC_3"]-Y0) + 2.36*(test2.PC.EpC[,"PC_5"]-Z0)
+
+traj.test2.a <- data.frame(sample = colnames(matz.crt),
+                       Tc.EpC = test2.Tc.EpC,
+                       #Tc.Fib = Tc.Fib,
+                       design[colnames(matz.crt),grep("sample",colnames(design),invert=T)])
+```
+
+
+```{r}
+dim(coef.test2)
+
+coef.test2[1:5,1:5]
+```
+
+```{r}
+length(rownames(coef.test2))
+length(test2.feat)
+```
+
+```{r}
+Y0
+Z0
+```
+
+
+```{r paged.print=FALSE}
+traj.test2.a
+```
+
+```{r}
+traj.test2.a$condition <- factor(traj.test2.a$condition,
+                                 levels = c("CTL.V","CTL.C","CKO.V","CKO.C"))
+```
+
+
+
+```{r}
+gg.plot <- function(traj.table, 
+                    cnt, 
+                    color,
+                    Tc.score, 
+                    contrast=list(), 
+                    contrast.y=c(),
+                    cols = colors,
+                    test.use = "t.test",
+                    ylim=NULL){
+  
+  plot.out <- ggplot(traj.table, aes(x = get(cnt), y=get(Tc.score), color=get(color) )) +
+  #geom_boxplot() +
+    #ylim(c(-0.25,0.35)) +
+  #geom_boxplot()+
+    geom_jitter(width = 0.12) +
+  #facet_grid(rows = "Var2") + 
+  #facet_wrap(~Var2)+
+    #stat_summary(fun.y=mean, geom="point", shape=18, size=3, color="black") +
+    ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = test.use,
+                               comparisons = contrast,
+                               label.y = contrast.y, 
+                               size=2.35) +
+      scale_color_manual(values = cols) +
+    labs(x="",y="FLHT - EpC.score") +
+    theme(panel.grid.major = element_blank(), 
+          panel.grid.minor = element_blank(), 
+          panel.background = element_blank(), 
+          panel.border = element_rect(fill = NA)) + #coord_cartesian(ylim = c(-23,16)) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+  
+  
+  if(!is.null(ylim)){
+    plot.out <- plot.out + coord_cartesian(ylim = ylim)
+  }
+  plot.out
+}
+```
+
+
+
+```{r fig.height=3.6, fig.width=3.5, message=FALSE, warning=FALSE}
+gg.plot(traj.table = traj.test2.a,
+        cnt =  "condition",
+        color = "condition",
+        Tc.score = "Tc.EpC",
+        contrast =   list(c("CTL.V","CTL.C"),c("CKO.V","CKO.C"),
+                          c("CTL.V","CKO.V"),c("CTL.C","CKO.C")),
+        contrast.y = c(31,23,33,36),
+        cols = color.cnt,
+        ylim = c(-6.35,38)) + labs(title="t.test") + geom_boxplot(outlier.size = 0,fill=NA)
+```
+
+
+```{r fig.height=3.6, fig.width=3.5, message=FALSE, warning=FALSE}
+gg.plot(traj.table = traj.test2.a,
+        cnt =  "condition",
+        color = "condition",
+        Tc.score = "Tc.EpC",
+        contrast =   list(c("CTL.V","CTL.C"),c("CKO.V","CKO.C"),
+                          c("CTL.V","CKO.V"),c("CTL.C","CKO.C")),
+        contrast.y = c(31,23,33,36),
+        cols = color.cnt,
+        test.use = "wilcox.test",
+        ylim = c(-6.35,38)) + labs(title="wilcox.test") + geom_boxplot(outlier.size = 0,fill=NA)
+```
+
+
+```{r fig.height=3.6, fig.width=3.5, message=FALSE, warning=FALSE}
+gg.plot(traj.table = traj.test2.a,
+        cnt =  "condition",
+        color = "batch",
+        Tc.score = "Tc.EpC",
+        contrast =   list(c("CTL.V","CTL.C"),c("CKO.V","CKO.C"),
+                          c("CTL.V","CKO.V"),c("CTL.C","CKO.C")),
+        contrast.y = c(31,23,33,36),
+        cols = scales::hue_pal()(3),
+        ylim = c(-6.35,38)) + labs(title="t.test")# + geom_boxplot(aes(x=condition,colour = batch),outlier.size = 0,fill=NA)
+```
+
+```{r fig.height=3.6, fig.width=3.5, message=FALSE, warning=FALSE}
+gg.plot(traj.table = traj.test2.a,
+        cnt =  "condition",
+        color = "batch",
+        Tc.score = "Tc.EpC",
+        contrast =   list(c("CTL.V","CTL.C"),c("CKO.V","CKO.C"),
+                          c("CTL.V","CKO.V"),c("CTL.C","CKO.C")),
+        contrast.y = c(31,23,33,36),
+        cols = scales::hue_pal()(3),
+        test.use = "wilcox.test",
+        ylim = c(-6.35,38)) + labs(title="wilcox.test")# + geom_boxplot(aes(x=condition,colour = batch),outlier.size = 0,fill=NA)
+```
+
+
+```{r}
+traj.test2.a
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#write.csv(traj.test2.a, "./Trajectory/test.mapping/manu2504.fig6k/new_Scoring.for_fig6k.csv")
+```
+
+
+
+#### manu2504.fig5O             
+
+
+```{r}
+# pre: I:\Shared_win\projects\202504_Kdm6bBrainGut\demo.test\test.local
+mat_pc <- read.csv("I:/Shared_win/projects/202504_Kdm6bBrainGut/demo.test/test.local/RNAseq.SS2.coculture.CKO_vs_CTL.filt_tpm.csv", row.names = 1)
+mat_pc <- as.matrix(mat_pc)
+dim(mat_pc)
+```
+
+```{r}
+## design table       
+# could load pre-built text file or process as below         
+
+design <- data.frame(sample=colnames(mat_pc))
+
+design$condition <- factor(gsub(".1$|.2$|.3$|.4$","",colnames(mat_pc)),
+                           # set levels for plot order, default would arrange sample/condition names alphabetically
+                           levels = c("Fib.CTL","Fib.CKO"))     
+
+design$replicate <- gsub("^Fib.CKO.|^Fib.CTL.","",colnames(mat_pc))
+design$replicate <- paste0("rep",design$replicate)
+
+rownames(design) <- design$sample
+
+design
+```
+
+
+```{r eval=FALSE, include=FALSE}
+# old PLHT         
+traj.b1  <- plht(mat = log2(mat_pc+1),
+                 design = design,
+                 stsp = "Fib.CKO",       # set standard sample condition
+                 stsp.type = "median",     # would normalize median of standard to base level
+                 scale = TRUE,
+                 mat.coef.EpC = mat.coef.EpC,
+                 mat.coef.Fib = mat.coef.Fib,
+                 features.overlap = T)
+```
+
+
+
+```{r}
+# now manually do it with new features and new calculation              
+coef.test2 <- st1.seur@reductions$pca@feature.loadings[,]
+
+test2.feat <- rownames(coef.test2)[rownames(coef.test2) %in% rownames(mat_pc)]
+
+matz.crt <- zscore_mat(log2(mat_pc[test2.feat,]+1))
+
+
+test2.PC.EpC <- t(matz.crt) %*% coef.test2[test2.feat,]
+
+Y0 <- median(test2.PC.EpC[design$sample[design$condition %in% c("Fib.CKO")],"PC_3"])
+Z0 <- median(test2.PC.EpC[design$sample[design$condition %in% c("Fib.CKO")],"PC_5"])
+
+
+test2.Tc.EpC <- -1.31*(test2.PC.EpC[,"PC_3"]-Y0) + 2.36*(test2.PC.EpC[,"PC_5"]-Z0)
+
+traj.b1 <- data.frame(sample = colnames(matz.crt),
+                       Tc.EpC = test2.Tc.EpC,
+                       #Tc.Fib = Tc.Fib,
+                       design[colnames(matz.crt),grep("sample",colnames(design),invert=T)])
+```
+
+
+```{r}
+dim(coef.test2)
+
+coef.test2[1:5,1:5]
+```
+
+```{r}
+length(rownames(coef.test2))
+length(test2.feat)
+```
+
+```{r}
+Y0
+Z0
+```
+
+
+```{r paged.print=FALSE}
+traj.b1
+```
+
+```{r fig.height=3.6, fig.width=3.5, message=FALSE, warning=FALSE}
+ggplot(traj.b1, aes(x=condition, y=Tc.EpC, fill=condition))+
+  geom_boxplot()+
+  geom_jitter(width = 0.1) +
+  theme_bw()+
+  # add t.test
+  stat_compare_means(#aes(label = ..p.signif..),                
+                     comparisons = list(c("Fib.CKO","Fib.CTL")
+                                        ),
+                     method = "t.test") +
+  # mean value as diamond
+  stat_summary(fun=mean, geom="point", shape=5, size=1, color="black") + labs(title = "(t.test)") +
+  scale_fill_manual(values = c("#99C4E9","#F77F80")) +
+  theme_classic() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) + coord_cartesian(ylim=c(-1, 26))
+```
+
+
+```{r fig.height=3.6, fig.width=3.5, message=FALSE, warning=FALSE}
+ggplot(traj.b1, aes(x=condition, y=Tc.EpC, fill=condition))+
+  geom_boxplot()+
+  geom_jitter(width = 0.1) +
+  theme_bw()+
+  # add t.test
+  stat_compare_means(#aes(label = ..p.signif..),                
+                     comparisons = list(c("Fib.CKO","Fib.CTL")
+                                        ),
+                     method = "wilcox.test") +
+  # mean value as diamond
+  stat_summary(fun=mean, geom="point", shape=5, size=1, color="black") + labs(title = "(wilcox.test)") +
+  scale_fill_manual(values = c("#99C4E9","#F77F80")) +
+  theme_classic() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) + coord_cartesian(ylim=c(-1, 26))
+```
+
+
+```{r}
+traj.b1
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#write.csv(traj.b1, "./Trajectory/test.mapping/manu2504.fig5o/new_Scoring.for_fig5o.csv")
+```
+
+
+
+
+
+
+

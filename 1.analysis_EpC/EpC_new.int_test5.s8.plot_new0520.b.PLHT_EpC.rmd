@@ -1,0 +1,559 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# EpC modeling        
+
+
+replot maturity scores using newly built PLHT v1.1.0           
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+## load seurat obj       
+
+              
+
+```{r}
+GEX.seur <- readRDS("./EpC_all.sct_anno.test5.Anno.rds")
+GEX.seur
+```
+
+
+```{r}
+color.A1 <- c("#D2D790",   # Stem
+              "#AAB664",   # fdStem
+              "#ABC5A0",   # TA
+              "#7DAE60",   # EC.prog
+              "#90C3CF",   # EC
+              "#DB938B",   # SCT.prog
+              "#DFB189",   # Goblet
+              "#F4E49A",   # Paneth
+              "#3A9BB1",   # EEC
+              "#B8564D"   #  Tuft
+              )
+```
+
+
+
+```{r fig.width=14.085, fig.height=5.5}
+pp.umap1 <- DimPlot(GEX.seur, label = T, label.size = 6.15, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno1", cols = color.A1) +
+DimPlot(GEX.seur, label = T, label.size = 3.55, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno2")
+
+pp.umap1
+```
+
+
+```{r}
+#
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+new_CKO <- c("P07.CKO","P14.CKO","P20.CKO","P21.ABL",
+            "P07.CTL","P14.CTL","P20.CTL","P21.CTL"
+            )
+
+```
+
+
+```{r fig.height=3.5, fig.width=13.05}
+pp.umap2.A2_stage <- DimPlot(subset(GEX.seur, subset = batch %in% new_WT), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 5)
+pp.umap2.A2_stage
+```
+
+
+```{r fig.height=6.3, fig.width=11.65}
+#
+pp.umap2.A2_CKOp <- DimPlot(subset(GEX.seur, subset = batch_new %in% new_CKO), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 4)
+
+pp.umap2.A2_CKOp
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.input_stage.umap.pdf",
+       width = 13.05,height = 3.5,
+       pp.umap2.A2_stage)
+
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.input_CKO.umap.pdf",
+       width = 11.65,height = 6.3,
+       pp.umap2.A2_CKOp)
+```
+
+
+
+
+## run PLHT                      
+
+
+replot maturity scores using newly built PLHT v1.1.0          
+
+
+```{r}
+packageVersion("PLHT")
+```
+
+```{r}
+library(PLHT)
+```
+
+
+```{r}
+GEX.seur
+```
+
+
+### stage            
+
+```{r}
+# stage only
+st1.seur <- subset(GEX.seur, subset= batch_new %in% c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT"))
+st1.seur
+```
+
+
+```{r}
+st1.seur <- ScaleData(st1.seur, features = rownames(st1.seur), do.scale = T, do.center = T)
+```
+
+
+```{r}
+st1.seur <- plht.seur(seur.obj = st1.seur,
+                      assay = "SCT",
+                      condition = "batch_new",
+                      stsp = "P00.WT",
+                      stsp.type = "median",
+                      mat.coef.EpC = mat.coef.EpC, 
+                      mat.coef.Fib = mat.coef.Fib,
+                      features.overlap = TRUE)
+```
+
+```{r paged.print=FALSE}
+st1.seur@meta.data %>% 
+  select(batch_new,Tc.EpC) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC)) 
+```
+
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P00.WT"))$Tc.EpC,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P07.WT"))$Tc.EpC)
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P07.WT"))$Tc.EpC,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P14.WT"))$Tc.EpC)
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P14.WT"))$Tc.EpC,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P21.WT"))$Tc.EpC)
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P21.WT"))$Tc.EpC,
+            y=(as.data.frame(st1.seur@meta.data) %>% filter(batch_new== "P28.WT"))$Tc.EpC)
+```
+
+
+```{r fig.width=9, fig.height=4}
+raw.Tc.2 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC) %>% 
+  ggplot(aes(x=Tc.EpC,fill=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 1.85, alpha=0.6) +
+  geom_density(alpha=0.5) +
+  #facet_grid(batch_new ~.) +
+  theme_classic()  + 
+  annotate(geom="text", x= -22.5, y= 0.05, hjust = 0, 
+           label="Score.median\nP00: -0.112\nP07: 6.83\nP14: 14.1\nP21: 22.5\nP28: 24.2")  + 
+  annotate(geom="text", x= 42.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP00-07: < 2.2e-16\nP07-14: < 2.2e-16\nP14-21: < 2.2e-16\nP21-28: 6.454e-06")
+raw.Tc.2
+```
+
+```{r fig.width=9, fig.height=4}
+raw.Tc.3 <- as.data.frame(st1.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC) %>% 
+  ggplot(aes(x=Tc.EpC,color=batch_new, y = ..density..)) +
+  #geom_histogram(binwidth = 1.85, alpha=0.6) +
+  geom_density(alpha=0.5, size = 1.25) +
+  #facet_grid(batch_new ~.) +
+  theme_classic()  + 
+  annotate(geom="text", x= -22.5, y= 0.05, hjust = 0, 
+           label="Score.median\nP00: -0.112\nP07: 6.83\nP14: 14.1\nP21: 22.5\nP28: 24.2")  + 
+  annotate(geom="text", x= 42.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP00-07: < 2.2e-16\nP07-14: < 2.2e-16\nP14-21: < 2.2e-16\nP21-28: 6.454e-06")
+raw.Tc.3
+```
+
+
+### testing            
+
+
+#### P07-CKO              
+
+
+```{r}
+# P07
+st2_P07.seur <- subset(GEX.seur, subset= batch_new %in% c("P07.CTL","P07.CKO"))
+st2_P07.seur
+```
+
+```{r}
+# re-scale
+st2_P07.seur <- ScaleData(st2_P07.seur, features = rownames(st2_P07.seur), do.scale = T, do.center = T)
+```
+
+```{r}
+# run PLHT v1.1.0
+st2_P07.seur <- plht.seur(seur.obj = st2_P07.seur,
+                      assay = "SCT",
+                      condition = "batch_new",
+                      stsp = "P07.CTL",
+                      stsp.type = "median",
+                      mat.coef.EpC = mat.coef.EpC, 
+                      mat.coef.Fib = mat.coef.Fib,
+                      features.overlap = TRUE)
+```
+
+
+```{r paged.print=FALSE}
+st2_P07.seur@meta.data %>% 
+  select(batch_new,Tc.EpC) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P07.seur@meta.data) %>% filter(batch_new== "P07.CKO"))$Tc.EpC,
+            y=(as.data.frame(st2_P07.seur@meta.data) %>% filter(batch_new== "P07.CTL"))$Tc.EpC) 
+```
+
+
+```{r}
+# add +7 for all scores
+st2_P07.seur$Tc.EpC.s <- st2_P07.seur$Tc.EpC + 7
+```
+
+
+```{r paged.print=FALSE}
+st2_P07.seur@meta.data %>% 
+  select(batch_new,Tc.EpC.s) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC.s)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P07.seur@meta.data) %>% filter(batch_new== "P07.CKO"))$Tc.EpC.s,
+            y=(as.data.frame(st2_P07.seur@meta.data) %>% filter(batch_new== "P07.CTL"))$Tc.EpC.s) 
+```
+
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P07.Tc.2 <- as.data.frame(st2_P07.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP07.CKO-CTL: 0.7425") + xlim(-10,48)
+mapping.P07.Tc.2
+```
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P07.Tc.3 <- as.data.frame(st2_P07.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5, size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP07.CKO-CTL: 0.7425") + xlim(-10,48)
+mapping.P07.Tc.3
+```
+
+
+#### P14-CKO              
+
+
+```{r}
+# P14
+st2_P14.seur <- subset(GEX.seur, subset= batch_new %in% c("P14.CTL","P14.CKO"))
+st2_P14.seur
+```
+
+```{r}
+st2_P14.seur <- ScaleData(st2_P14.seur, features = rownames(st2_P14.seur), do.scale = T, do.center = T)
+```
+
+```{r}
+st2_P14.seur <- plht.seur(seur.obj = st2_P14.seur,
+                      assay = "SCT",
+                      condition = "batch_new",
+                      stsp = "P14.CTL",
+                      stsp.type = "median",
+                      mat.coef.EpC = mat.coef.EpC, 
+                      mat.coef.Fib = mat.coef.Fib,
+                      features.overlap = TRUE)
+```
+
+
+```{r paged.print=FALSE}
+st2_P14.seur@meta.data %>% 
+  select(batch_new,Tc.EpC) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P14.seur@meta.data) %>% filter(batch_new== "P14.CKO"))$Tc.EpC,
+            y=(as.data.frame(st2_P14.seur@meta.data) %>% filter(batch_new== "P14.CTL"))$Tc.EpC) 
+```
+
+
+```{r}
+st2_P14.seur$Tc.EpC.s <- st2_P14.seur$Tc.EpC + 14
+```
+
+
+```{r paged.print=FALSE}
+st2_P14.seur@meta.data %>% 
+  select(batch_new,Tc.EpC.s) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC.s)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P14.seur@meta.data) %>% filter(batch_new== "P14.CKO"))$Tc.EpC.s,
+            y=(as.data.frame(st2_P14.seur@meta.data) %>% filter(batch_new== "P14.CTL"))$Tc.EpC.s) 
+```
+
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P14.Tc.2 <- as.data.frame(st2_P14.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 32.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP14.CKO-CTL: 0.00058") + xlim(-10,48)
+mapping.P14.Tc.2
+```
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P14.Tc.3 <- as.data.frame(st2_P14.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5,size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP14.CKO-CTL: 0.00058") + xlim(-10,48)
+mapping.P14.Tc.3
+```
+
+
+#### P20-CKO              
+
+
+```{r}
+# P20
+st2_P20.seur <- subset(GEX.seur, subset= batch_new %in% c("P20.CTL","P20.CKO"))
+st2_P20.seur
+```
+
+```{r}
+st2_P20.seur <- ScaleData(st2_P20.seur, features = rownames(st2_P20.seur), do.scale = T, do.center = T)
+```
+
+```{r}
+st2_P20.seur <- plht.seur(seur.obj = st2_P20.seur,
+                      assay = "SCT",
+                      condition = "batch_new",
+                      stsp = "P20.CTL",
+                      stsp.type = "median",
+                      mat.coef.EpC = mat.coef.EpC, 
+                      mat.coef.Fib = mat.coef.Fib,
+                      features.overlap = TRUE)
+```
+
+
+```{r paged.print=FALSE}
+st2_P20.seur@meta.data %>% 
+  select(batch_new,Tc.EpC) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P20.seur@meta.data) %>% filter(batch_new== "P20.CKO"))$Tc.EpC,
+            y=(as.data.frame(st2_P20.seur@meta.data) %>% filter(batch_new== "P20.CTL"))$Tc.EpC) 
+```
+
+
+```{r}
+st2_P20.seur$Tc.EpC.s <- st2_P20.seur$Tc.EpC + 20
+```
+
+
+```{r paged.print=FALSE}
+st2_P20.seur@meta.data %>% 
+  select(batch_new,Tc.EpC.s) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC.s)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P20.seur@meta.data) %>% filter(batch_new== "P20.CKO"))$Tc.EpC.s,
+            y=(as.data.frame(st2_P20.seur@meta.data) %>% filter(batch_new== "P20.CTL"))$Tc.EpC.s) 
+```
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P20.Tc.2 <- as.data.frame(st2_P20.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP20.CKO-CTL: < 2.2e-16") + xlim(-10,48)
+
+mapping.P20.Tc.2
+```
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P20.Tc.3 <- as.data.frame(st2_P20.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5,size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP20.CKO-CTL: < 2.2e-16") + xlim(-10,48)
+mapping.P20.Tc.3
+```
+
+
+#### P21-ABL                        
+
+
+```{r}
+# P21
+st2_P21.seur <- subset(GEX.seur, subset= batch_new %in% c("P21.CTL","P21.ABL"))
+st2_P21.seur
+```
+
+```{r}
+st2_P21.seur <- ScaleData(st2_P21.seur, features = rownames(st2_P21.seur), do.scale = T, do.center = T)
+```
+
+```{r}
+st2_P21.seur <- plht.seur(seur.obj = st2_P21.seur,
+                      assay = "SCT",
+                      condition = "batch_new",
+                      stsp = "P21.CTL",
+                      stsp.type = "median",
+                      mat.coef.EpC = mat.coef.EpC, 
+                      mat.coef.Fib = mat.coef.Fib,
+                      features.overlap = TRUE)
+```
+
+
+```{r paged.print=FALSE}
+st2_P21.seur@meta.data %>% 
+  select(batch_new,Tc.EpC) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P21.seur@meta.data) %>% filter(batch_new== "P21.ABL"))$Tc.EpC,
+            y=(as.data.frame(st2_P21.seur@meta.data) %>% filter(batch_new== "P21.CTL"))$Tc.EpC) 
+```
+
+
+```{r}
+st2_P21.seur$Tc.EpC.s <- st2_P21.seur$Tc.EpC + 21
+```
+
+
+```{r paged.print=FALSE}
+st2_P21.seur@meta.data %>% 
+  select(batch_new,Tc.EpC.s) %>% group_by(batch_new) %>% summarise(TC.median = median(Tc.EpC.s)) 
+```
+
+
+```{r}
+wilcox.test(x=(as.data.frame(st2_P21.seur@meta.data) %>% filter(batch_new== "P21.ABL"))$Tc.EpC.s,
+            y=(as.data.frame(st2_P21.seur@meta.data) %>% filter(batch_new== "P21.CTL"))$Tc.EpC.s) 
+```
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P21.Tc.2 <- as.data.frame(st2_P21.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,fill=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP21.ABL-CTL: 6.31e-12") + xlim(-10,48)
+mapping.P21.Tc.2
+```
+
+```{r fig.height=4, fig.width=9, message=FALSE, warning=FALSE}
+mapping.P21.Tc.3 <- as.data.frame(st2_P21.seur@meta.data) %>% 
+  select(batch_new,Tc.EpC.s) %>% 
+  ggplot(aes(x=Tc.EpC.s,color=batch_new, y = ..density..)) +
+  geom_density(alpha=0.5,size=1.25) +  scale_fill_manual(values = c("#FAA29B","#52D4D7")) +
+  theme_classic()  + 
+  annotate(geom="text", x= 28.5, y= 0.0485, hjust = 0, 
+           label="Wilcox.test - p.value\nP21.ABL-CTL: 6.31e-12") + xlim(-10,48)
+mapping.P21.Tc.3
+```
+
+
+### save          
+
+
+```{r eval=FALSE, include=FALSE}
+## replot with PLHT v1.1.0 result
+#
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P07_CKO.Tc.2.pdf",
+       plot = mapping.P07.Tc.2,
+       width = 9,height = 4)
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P07_CKO.Tc.3.pdf",
+       plot = mapping.P07.Tc.3,
+       width = 9,height = 4)
+
+#
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P14_CKO.Tc.2.pdf",
+       plot = mapping.P14.Tc.2,
+       width = 9,height = 4)
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P14_CKO.Tc.3.pdf",
+       plot = mapping.P14.Tc.3,
+       width = 9,height = 4)
+
+#
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P20_CKO.Tc.2.pdf",
+       plot = mapping.P20.Tc.2,
+       width = 9,height = 4)
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P20_CKO.Tc.3.pdf",
+       plot = mapping.P20.Tc.3,
+       width = 9,height = 4)
+
+#
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P21_ABL.Tc.2.pdf",
+       plot = mapping.P21.Tc.2,
+       width = 9,height = 4)
+ggsave("./figure0520/PLHT.EpC/PLHT.EpC.score.P21_ABL.Tc.3.pdf",
+       plot = mapping.P21.Tc.3,
+       width = 9,height = 4)
+```
+
+
+
+
+
+
+
+
+
+
+
+

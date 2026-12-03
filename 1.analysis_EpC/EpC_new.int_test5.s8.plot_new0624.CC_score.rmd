@@ -1,0 +1,258 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+
+# EpC new                 
+
+
+scoring cycling genes                 
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+## load seurat obj       
+
+              
+
+```{r}
+GEX.seur <- readRDS("./EpC_all.sct_anno.test5.Anno.rds")
+GEX.seur
+```
+
+
+```{r}
+color.A1 <- c("#D2D790",   # Stem
+              "#AAB664",   # fdStem
+              "#ABC5A0",   # TA
+              "#7DAE60",   # EC.prog
+              "#90C3CF",   # EC
+              "#DB938B",   # SCT.prog
+              "#DFB189",   # Goblet
+              "#F4E49A",   # Paneth
+              "#3A9BB1",   # EEC
+              "#B8564D"   #  Tuft
+              )
+
+
+color.CKO <- c("#FAA29B","#52D4D7")
+```
+
+
+
+```{r fig.width=14.085, fig.height=5.5}
+pp.umap1 <- DimPlot(GEX.seur, label = T, label.size = 6.15, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno1", cols = color.A1) +
+DimPlot(GEX.seur, label = T, label.size = 3.55, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno2")
+
+pp.umap1
+```
+
+
+```{r}
+#
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+new_CKO <- c("P07.CKO","P14.CKO","P20.CKO","P21.ABL",
+            "P07.CTL","P14.CTL","P20.CTL","P21.CTL"
+            )
+
+```
+
+
+```{r fig.height=3.5, fig.width=13.05}
+pp.umap2.A2_stage <- DimPlot(subset(GEX.seur, subset = batch_new %in% new_WT), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 5)
+pp.umap2.A2_stage
+```
+
+
+```{r fig.height=6.3, fig.width=11.65}
+#
+pp.umap2.A2_CKOp <- DimPlot(subset(GEX.seur, subset = batch_new %in% new_CKO), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 4)
+
+pp.umap2.A2_CKOp
+```
+
+
+## CC scoring            
+
+
+### run           
+
+```{r}
+CC.gene <- c(Hmisc::capitalize(tolower(cc.genes.updated.2019$s.genes)),
+             Hmisc::capitalize(tolower(cc.genes.updated.2019$g2m.genes)))
+CC.gene
+```
+
+
+```{r}
+## already run in s1 script
+##
+#GEX.seur <- add_geneset_score(GEX.seur, 
+#                              CC.gene, 
+#                              "Cycling.score", 
+#                              Assay = "SCT")
+```
+
+
+### violin              
+
+
+```{r fig.height=4, fig.width=5.1, message=FALSE, warning=FALSE}
+pp.stage <- GEX.seur@meta.data %>% 
+  filter(batch_new %in% new_WT) %>%
+  ggplot(aes(batch_new, Cycling.score, color=batch_new)) +
+  geom_violin(draw_quantiles = c(0.25,0.5,0.75), trim = FALSE) +
+    ggbeeswarm::geom_quasirandom(size=0.008, width = 0.2, alpha=0.3) +
+    stat_summary(fun=mean, geom="point", shape=18, size=3, color="darkgrey") +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle=45, hjust=1, vjust=1, size=9.6),legend.position = "none") +
+    #scale_color_manual(values=rep(Color.Contrast, length(Compr.Contrast))) +
+    ggpubr::stat_compare_means(aes(lable=..p.signif..),
+                              method="wilcox.test", size=3.5,
+                              comparisons = list(c("P00.WT","P07.WT"),
+                                                 c("P07.WT","P14.WT"),
+                                                 c("P14.WT","P21.WT"),
+                                                 c("P21.WT","P28.WT"),
+                                                 c("P07.WT","P21.WT")),
+                              label.y = c(0.65,0.715,0.65,0.735,0.8)) +
+    labs(title= "Stages", x="", y="Signature Score of CC.genes")
+
+pp.stage
+```
+
+
+```{r fig.height=4, fig.width=2.4, message=FALSE, warning=FALSE}
+pp.P07 <- GEX.seur@meta.data %>% 
+  filter(batch_new %in% c("P07.CTL","P07.CKO")) %>%
+  ggplot(aes(batch_new, Cycling.score, color=batch_new)) +
+  geom_violin(draw_quantiles = c(0.25,0.5,0.75), trim = FALSE) +
+    ggbeeswarm::geom_quasirandom(size=0.01, width = 0.2, alpha=0.3) +
+    stat_summary(fun=mean, geom="point", shape=18, size=3, color="darkgrey") +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle=45, hjust=1, vjust=1, size=9.6),legend.position = "none") +
+    #scale_color_manual(values=rep(Color.Contrast, length(Compr.Contrast))) +
+    ggpubr::stat_compare_means(aes(lable=..p.signif..),
+                              method="wilcox.test", size=3.5,
+                              comparisons = list(c("P07.CTL","P07.CKO")),
+                              label.y = c(0.50)) +
+    labs(title= "P07 CKO vs CTL", x="", y="Signature Score of CC.genes")
+
+pp.P07
+```
+
+
+```{r fig.height=4, fig.width=2.4, message=FALSE, warning=FALSE}
+pp.P14 <- GEX.seur@meta.data %>% 
+  filter(batch_new %in% c("P14.CTL","P14.CKO")) %>%
+  ggplot(aes(batch_new, Cycling.score, color=batch_new)) +
+  geom_violin(draw_quantiles = c(0.25,0.5,0.75), trim = FALSE) +
+    ggbeeswarm::geom_quasirandom(size=0.006, width = 0.2, alpha=0.3) +
+    stat_summary(fun=mean, geom="point", shape=18, size=3, color="darkgrey") +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle=45, hjust=1, vjust=1, size=9.6),legend.position = "none") +
+    #scale_color_manual(values=rep(Color.Contrast, length(Compr.Contrast))) +
+    ggpubr::stat_compare_means(aes(lable=..p.signif..),
+                              method="wilcox.test", size=3.5,
+                              comparisons = list(c("P14.CTL","P14.CKO")),
+                              label.y = c(0.58)) +
+    labs(title= "P14 CKO vs CTL", x="", y="Signature Score of CC.genes")
+
+pp.P14
+```
+
+
+```{r fig.height=4, fig.width=2.4, message=FALSE, warning=FALSE}
+pp.P20 <- GEX.seur@meta.data %>% 
+  filter(batch_new %in% c("P20.CTL","P20.CKO")) %>%
+  ggplot(aes(batch_new, Cycling.score, color=batch_new)) +
+  geom_violin(draw_quantiles = c(0.25,0.5,0.75), trim = FALSE) +
+    ggbeeswarm::geom_quasirandom(size=0.006, width = 0.2, alpha=0.3) +
+    stat_summary(fun=mean, geom="point", shape=18, size=3, color="darkgrey") +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle=45, hjust=1, vjust=1, size=9.6),legend.position = "none") +
+    #scale_color_manual(values=rep(Color.Contrast, length(Compr.Contrast))) +
+    ggpubr::stat_compare_means(aes(lable=..p.signif..),
+                              method="wilcox.test", size=3.5,
+                              comparisons = list(c("P20.CTL","P20.CKO")),
+                              label.y = c(0.68)) +
+    labs(title= "P20 CKO vs CTL", x="", y="Signature Score of CC.genes")
+
+pp.P20
+```
+
+
+```{r fig.height=4, fig.width=2.4, message=FALSE, warning=FALSE}
+pp.P21 <- GEX.seur@meta.data %>% 
+  filter(batch_new %in% c("P21.CTL","P21.ABL")) %>%
+  ggplot(aes(batch_new, Cycling.score, color=batch_new)) +
+  geom_violin(draw_quantiles = c(0.25,0.5,0.75), trim = FALSE) +
+    ggbeeswarm::geom_quasirandom(size=0.01, width = 0.2, alpha=0.3) +
+    stat_summary(fun=mean, geom="point", shape=18, size=3, color="darkgrey") +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle=45, hjust=1, vjust=1, size=9.6),legend.position = "none") +
+    #scale_color_manual(values=rep(Color.Contrast, length(Compr.Contrast))) +
+    ggpubr::stat_compare_means(aes(lable=..p.signif..),
+                              method="wilcox.test", size=3.5,
+                              comparisons = list(c("P21.CTL","P21.ABL")),
+                              label.y = c(0.48)) +
+    labs(title= "P21 ABL vs CTL", x="", y="Signature Score of CC.genes")
+
+pp.P21
+```
+
+
+
+```{r eval=FALSE, include=FALSE, paged.print=FALSE}
+ggsave("./figure0624/EpC.score_Cycling.20260624.stages_WT.pdf",
+       plot = pp.stage,
+       width = 5.1,height = 4)
+
+ggsave("./figure0624/EpC.score_Cycling.20260624.P07_CKO.pdf",
+       plot = pp.P07,
+       width = 2.4,height = 4)
+
+ggsave("./figure0624/EpC.score_Cycling.20260624.P14_CKO.pdf",
+       plot = pp.P14,
+       width = 2.4,height = 4)
+
+ggsave("./figure0624/EpC.score_Cycling.20260624.P20_CKO.pdf",
+       plot = pp.P20,
+       width = 2.4,height = 4)
+
+ggsave("./figure0624/EpC.score_Cycling.20260624.P21_ABL.pdf",
+       plot = pp.P21,
+       width = 2.4,height = 4)
+
+write.table(CC.gene, "./figure0624/cc.genes.updated.2019.fromSeurat.txt", row.names = F, col.names = F)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

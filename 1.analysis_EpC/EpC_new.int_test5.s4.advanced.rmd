@@ -1,0 +1,1311 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# EpC adv                            
+
+
+202604 new                       
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load seurat obj       
+              
+              
+```{r include=FALSE}
+load("./s4.tmp0404.RData")
+```
+              
+
+```{r}
+#GEX.seur <- readRDS("./EpC_all.sct_anno.test5.Anno.rds")
+GEX.seur
+```
+
+
+```{r}
+color.A1 <- c("#D2D790",   # Stem
+              "#AAB664",   # fdStem
+              "#ABC5A0",   # TA
+              "#7DAE60",   # EC.prog
+              "#90C3CF",   # EC
+              "#DB938B",   # SCT.prog
+              "#DFB189",   # Goblet
+              "#F4E49A",   # Paneth
+              "#3A9BB1",   # EEC
+              "#B8564D"   #  Tuft
+              )
+```
+
+
+
+```{r fig.width=14.085, fig.height=5.5}
+pp.umap1 <- DimPlot(GEX.seur, label = T, label.size = 6.15, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno1", cols = color.A1) +
+DimPlot(GEX.seur, label = T, label.size = 3.55, pt.size = 0.05, repel = T, reduction = 'umap', group.by = "Anno2")
+
+pp.umap1
+```
+
+
+
+```{r}
+#
+new_WT <- c("P00.WT","P07.WT","P14.WT","P21.WT","P28.WT")
+new_CKO <- c("P07.CKO","P14.CKO","P20.CKO","P21.ABL",
+            "P07.CTL","P14.CTL","P20.CTL","P21.CTL"
+            )
+
+```
+
+
+```{r fig.height=3.5, fig.width=13.05}
+pp.umap2.A2_stage <- DimPlot(subset(GEX.seur, subset = batch %in% new_WT), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 5)
+pp.umap2.A2_stage
+```
+
+```{r fig.height=6.3, fig.width=11.65}
+#
+pp.umap2.A2_CKOp <- DimPlot(subset(GEX.seur, subset = batch_new %in% new_CKO), 
+        label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", cols = color.A1, split.by = "batch_new", ncol = 4)
+
+pp.umap2.A2_CKOp
+```
+
+
+## genewave               
+
+ref. for heatmap of moving windows:         
+https://github.com/farrellja/URD/blob/master/Analyses/SupplementaryAnalysis/URD-06-GeneExpressionCascades.Rmd     
+
+
+### test           
+
+```{r}
+## stage-test           
+sce.test <- st1.seur@meta.data
+sce.test$pseudotime <- rank(sce.test$Tc)
+```
+
+
+```{r paged.print=FALSE}
+head(sce.test)
+```
+
+
+#### Tc-like score           
+            
+
+```{r}
+#### 
+##  we already have custom pseudotime for cells/samples
+##      Tc = -1.31*(y-y0) + 2.36*(z-z0)
+##
+##        y: PC3   y0: PC3.median of standard condition
+##        z: PC5   z0: PC5.median of standard condition
+##
+##  then could do mapping cells onto this Tc-coordinate based on custom PCA
+##
+##  how about the coefficient of each feature on the Tc-coordinate ?
+##      as for each PC, we have this formula to calculate a Tc-like (Tcl) score:
+##
+##      Tcl = -1.31*PC3 + 2.36*PC5
+##
+####
+
+# coefficient matrix
+coef.mat <- st1.seur@reductions$pca@feature.loadings
+coef.mat <- as.data.frame(coef.mat)
+
+# add Tc-like score
+coef.mat$Tcl <- -1.31*(coef.mat$PC_3) + 2.36*(coef.mat$PC_5)
+
+coef.mat <- coef.mat %>% arrange(Tcl)
+
+```
+
+
+
+```{r paged.print=FALSE}
+coef.mat[1:5,1:6]
+coef.mat[1:5,46:51]
+```
+
+
+```{r eval=FALSE, include=FALSE}
+class(as.matrix(coef.mat[,1:50]))
+```
+
+```{r}
+##
+#write.csv(coef.mat,"Trajectory/genewave/new.trajectory_features.PCA_coefficient_matrix.Tcl_sorted.csv")
+##
+#mat.coef.EpC <- as.matrix(coef.mat[,1:50])
+#save(mat.coef.EpC,file = "./Trajectory/modeling/mat.coef.EpC.rda")
+```
+
+#### sort features/cells       
+
+```{r}
+## test.feat: trajectory features sorted by Tcl
+#
+test.feat <- rownames(coef.mat)
+head(test.feat)
+```
+
+
+#### with labeling      
+
+```{r}
+# custom labeling markers
+label0203 <- as.vector(unlist(read.table("J:/projects_local/projects/20220518_10x_ZXR/plus_20230116newAnno/Genewave20230202/label0203.txt")))
+```
+
+
+```{r}
+label0203
+```
+
+
+```{r}
+length(label0203)
+sum(label0203 %in% test.feat)
+```
+
+```{r}
+# Slc, check overlap
+sort(grep("^Slc", intersect(label0203,test.feat), value = T))
+```
+
+```{r}
+# Slc, old+  new-
+sort(grep("^Slc", setdiff(label0203,test.feat), value = T))
+```
+
+```{r}
+# Slc, new
+sort(grep("^Slc",test.feat,value = T))
+```
+
+```{r}
+# Slc, old- new+
+sort(grep("^Slc", setdiff(test.feat,label0203), value = T))
+```
+
+
+```{r}
+label.new <- test.feat
+label.new[!(label.new %in% label0203)] <- ""
+label.new
+```
+
+
+
+## genewave mod               
+
+to avoid the bias-effect of stage-cellnum, first to check the distribution of Tc.score,         
+maybe take 100x bins for each stage, if to remove first and last 5% ?            
+then we get 500 or 450 bins together for next moving windows       
+
+
+### test bins         
+
+```{r}
+quantile_stats <- st1.seur@meta.data %>% 
+  group_by(batch_new) %>%
+  summarise(
+    q05 = quantile(Tc, 0.05),
+    q25 = quantile(Tc, 0.25),
+    q50 = quantile(Tc, 0.50),
+    q75 = quantile(Tc, 0.75),
+    q95 = quantile(Tc, 0.95),
+    mean = mean(Tc),
+    sd = sd(Tc),
+    n = n()
+  )
+                    
+```
+
+
+```{r fig.width=7.2, fig.height=4.5}
+ggplot(st1.seur@meta.data, aes(x = batch_new, y = Tc)) +
+  geom_boxplot() + 
+  geom_jitter(width = 0.2, alpha=0.3, size = 0.5) +
+  theme_minimal() +
+  labs(title = "Maturity score distribution by time course",
+       x = "Stage", y  = "Tc.scores")
+```
+
+
+```{r fig.width=7.2, fig.height=4.5}
+ggplot(st1.seur@meta.data, aes(x = batch_new, y = Tc)) +
+  geom_violin(fill = "lightblue", alpha = 0.5) +
+  geom_boxplot(width = 0.25, fill = "white", alpha = 0.8) + 
+  geom_jitter(width = 0.2, alpha=0.3, size = 0.5) +
+  theme_minimal() +
+  labs(title = "Maturity score distribution by time course",
+       x = "Stage", y  = "Tc.scores")
+```
+
+
+
+```{r fig.width=7.2, fig.height=4.5}
+pp.test_q1 <- ggplot(st1.seur@meta.data, aes(fill = batch_new, x = Tc)) +
+  geom_density(alpha = 0.5) +
+  
+  facet_wrap(~ batch_new, scales = "free") +
+  
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q50), color = "red", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q25), color = "darkblue", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q75), color = "darkblue", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q05), color = "darkred", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q95), color = "darkred", linetype = "dashed") +
+  
+  
+  theme_minimal() +
+  labs(title = "Maturity score distribution by time course",
+       x = "Stage", y  = "Tc.scores") + NoLegend()
+
+pp.test_q1
+```
+
+
+### add bins        
+
+```{r}
+
+add.bins <- st1.seur@meta.data
+add.bins$barcode <- rownames(add.bins)
+
+add.bins <- add.bins %>%
+  select(barcode,batch_new, Tc) %>%
+  group_by(batch_new) %>%
+  arrange(Tc, .by_group = TRUE) %>%
+  mutate(
+    # set bin 1-100
+    score_bin = cut(Tc,
+                    breaks = quantile(Tc, probs = seq(0,1,length.out=101)),
+                    labels = 1:100,
+                    include.lowest = TRUE),
+    score_bin = as.numeric(as.character(score_bin)),
+    
+    # set early/late 5 bins as outlier
+    is_outlier_bin = score_bin <=5 | score_bin >=96,
+
+  ) %>% 
+  ungroup() %>% 
+  
+  group_by(batch_new, score_bin) %>%
+  mutate(
+    # set Tc.bin
+    Tc.bin = round(max(Tc),digits = 4)
+    
+  ) %>% ungroup() %>%
+  as.data.frame()
+add.bins$batch.bin <- paste0(as.character(add.bins$batch_new),
+                             "_",
+                             add.bins$score_bin)
+#add.bins$batch.bin <- factor(add.bins$batch.bin)
+
+rownames(add.bins) <- add.bins$barcode
+```
+
+
+```{r paged.print=FALSE}
+add.bins[1:5,]
+```
+
+
+```{r fig.width=7.2, fig.height=4.5}
+pp.test_q2 <- ggplot(add.bins %>% filter(is_outlier_bin == FALSE), aes(fill = batch_new, x = Tc)) +
+  geom_density(alpha = 0.5) +
+  
+  facet_wrap(~ batch_new, scales = "free") +
+  
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q50), color = "red", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q25), color = "darkblue", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q75), color = "darkblue", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q05), color = "darkred", linetype = "dashed") +
+  geom_vline(data = quantile_stats,
+             aes(xintercept = q95), color = "darkred", linetype = "dashed") +
+  
+  
+  theme_minimal() +
+  labs(title = "Maturity score distribution by time course, two-side 5% filtered",
+       x = "Stage", y  = "Tc.scores") + NoLegend()
+pp.test_q2
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/genewave/stage_distribution.raw.pdf",
+       width = 7.2,height = 4.5,
+       plot = pp.test_q1)
+ggsave("./Trajectory/genewave/stage_distribution.filt.pdf",
+       width = 7.2,height = 4.5,
+       plot = pp.test_q2)
+```
+
+
+
+### moving window based on bins             
+
+
+```{r paged.print=FALSE}
+add.bins[1:5,]
+```
+
+```{r}
+add.bins %>% dim()
+add.bins %>% filter(is_outlier_bin == F) %>% dim()
+```
+
+```{r}
+#add.bins %>% filter(is_outlier_bin == F) %>% group_by(batch.bin) %>% summarise(count=n())
+
+pt1.name <- sort(unique((add.bins %>% filter(is_outlier_bin == F))$batch.bin))
+length(pt1.name)
+pt1.name[1:5]
+```
+
+```{r eval=FALSE, include=FALSE}
+#write.csv(add.bins,"./Trajectory/genewave/stage_distribution.set_bins.csv")
+```
+
+
+```{r}
+pt1.win <- lapply(pt1.name, function(pt1){
+  rownames(add.bins %>% filter(batch.bin == pt1))
+})
+names(pt1.win) <- pt1.name
+
+#
+pt1.win[1:3]
+```
+
+```{r paged.print=FALSE}
+pt1.bins <- add.bins %>% 
+  filter(is_outlier_bin==F) %>%
+  select(batch_new, batch.bin, Tc.bin) %>% distinct() 
+
+rownames(pt1.bins) <- pt1.bins$batch.bin
+
+dim(pt1.bins)
+pt1.bins[1:5,]
+```
+
+
+
+```{r}
+#
+mean.of.logs <- function(x, base=2) {
+    log(mean((base ^ x) - 1) + 1, base = base)
+    }
+
+mean.pt1 <- as.data.frame(lapply(pt1.win, function(win.cells){
+  apply(as.matrix(st1.seur@assays$SCT@data[test.feat,win.cells,drop=F]),1,mean.of.logs)
+}))
+
+colnames(mean.pt1) <- names(pt1.win)
+
+```
+
+
+```{r paged.print=FALSE}
+dim(mean.pt1)
+mean.pt1[1:5,1:5]
+```
+
+
+```{r paged.print=FALSE}
+pt1.bins.sort <- pt1.bins %>% arrange(Tc.bin)
+
+dim(pt1.bins.sort)
+pt1.bins.sort[40:60,]
+```
+
+
+
+```{r}
+##
+#mov.win = 5
+mov.win = 20
+
+# name.by <- "max"
+name.by <- "mean"
+
+## pseudotimeMovingWindow
+#
+n.windows <- dim(pt1.bins)[1]
+
+# Assign cells to windows
+i.windows <- embed(x=1:n.windows, dimension = mov.win)
+
+pt2.win <- lapply(1:dim(i.windows)[1],function(window){
+  unlist(pt1.bins.sort$batch.bin[i.windows[window,]])
+})
+
+names(pt2.win) <- round(unlist(lapply(pt2.win, function(win.bins){
+  get(name.by)(pt1.bins.sort[win.bins,"Tc.bin"])
+})),digits=3)
+
+```
+
+
+##### check those output variables          
+            
+```{r}
+n.windows
+i.windows[1:20,]
+pt2.win[1:10]
+```
+
+
+```{r}
+##
+#mean.of.logs <- function(x, base=2) {
+#    log(mean((base ^ x) - 1) + 1, base = base)
+#    }
+
+mean.pt2 <- as.data.frame(lapply(pt2.win, function(win.bins){
+  apply(as.matrix(mean.pt1[,win.bins]),1,mean.of.logs)
+}))
+
+colnames(mean.pt2) <- names(pt2.win)
+
+scale.param <- apply(mean.pt2, 1, max)
+scale.pt2 <- sweep(mean.pt2, 1, scale.param, "/")
+```
+
+```{r}
+length(test.feat)
+head(test.feat)
+```
+
+```{r}
+#mean.expression
+mean.pt2[1:5,1:6]
+```
+
+
+```{r}
+#scale.expression
+scale.pt2[1:5,1:6]
+```
+
+
+
+
+#### plot        
+           
+```{r fig.width=6, fig.height=7.6}
+## in paper colors
+# 
+color.scale <- RColorBrewer::brewer.pal(9, "YlOrRd")
+color.new <- scales::gradient_n_pal(color.scale)(seq(0,1,length.out = 50))
+
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = F,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.new)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+## in local colors
+#
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = F,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+```
+
+
+```{r}
+range(colnames(scale.pt2))
+length(colnames(scale.pt2))
+```
+
+##### label some pseudotime points, in an average way      
+
+```{r}
+# to show 20x Tc point on x-axis
+x.a <- round(446/20,0)
+x.t <- c(0:19)*x.a +5
+
+label.new.x <- colnames(scale.pt2)
+label.new.x[!(label.new.x %in% label.new.x[x.t])] <- ""
+label.new.x[x.t] <- round(as.numeric(label.new.x[x.t]),1)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+```
+
+
+```{r}      
+## check them all            
+#          
+colnames(scale.pt2)                  
+```
+
+
+```{r}
+# manually select some time point
+#
+x.t <- c("-6.019","0.002","3.044","5.01","6.976","10.036","14.046","20.995","28.039")
+
+label.new.x <- colnames(scale.pt2)
+label.new.x[!(label.new.x %in% x.t)] <- ""
+label.new.x[label.new.x %in% x.t] <- round(as.numeric(label.new.x[label.new.x %in% x.t]),1)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = colors.Immunity)
+```
+
+
+```{r eval=FALSE, fig.height=7.6, fig.width=5.56, include=FALSE}
+pheatmap::pheatmap(scale.pt2[rownames(st1.seur),],
+                   cluster_rows = F, cluster_cols = F, show_rownames = F, show_colnames = T,
+                   #labels_row = label.new, 
+                   fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = colors.Immunity)
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = material.heat(100))
+```
+
+
+```{r fig.width=6, fig.height=7.6}
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.new)
+```
+
+
+```{r}
+#write.csv(mean.pt2, "./Trajectory/genewave/genewave_matrix.bin_movingwindow.mean.sortby_Tcl.csv")
+#write.csv(scale.pt2, "./Trajectory/genewave/genewave_matrix.bin_movingwindow.scaled.sortby_Tcl.csv")
+```
+
+```{r eval=FALSE, include=FALSE}
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_Tcl.1.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+dev.off()
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_Tcl.2.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = colors.Immunity)
+dev.off()
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_Tcl.3.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = material.heat(100))
+dev.off()
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_Tcl.4.pdf",
+    width = 5.4, height = 6.9)
+pheatmap::pheatmap(scale.pt2,
+                   cluster_rows = F, cluster_cols = F, show_rownames = T, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.new)
+dev.off()
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#write.csv(mean.pt2[rownames(st1.seur),], "./Trajectory/genewave/genewave_matrix.bin_movingwindow.mean.sortby_DEGpadj.csv")
+#write.csv(scale.pt2[rownames(st1.seur),], "./Trajectory/genewave/genewave_matrix.bin_movingwindow.scaled.sortby_DEGpadj.csv")
+
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.1.pdf",
+    width = 4.88, height = 6.9)
+pheatmap::pheatmap(scale.pt2[rownames(st1.seur),],
+                   cluster_rows = F, cluster_cols = F, show_rownames = F, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.test)
+dev.off()
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.2.pdf",
+    width = 4.88, height = 6.9)
+pheatmap::pheatmap(scale.pt2[rownames(st1.seur),],
+                   cluster_rows = F, cluster_cols = F, show_rownames = F, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = colors.Immunity)
+dev.off()
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.3.pdf",
+    width = 4.88, height = 6.9)
+pheatmap::pheatmap(scale.pt2[rownames(st1.seur),],
+                   cluster_rows = F, cluster_cols = F, show_rownames = F, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = material.heat(100))
+dev.off()
+#
+pdf("./Trajectory/genewave/genewave_heatmap.bin_movingwindow.scaled.sortby_DEGpadj.4.pdf",
+    width = 4.88, height = 6.9)
+pheatmap::pheatmap(scale.pt2[rownames(st1.seur),],
+                   cluster_rows = F, cluster_cols = F, show_rownames = F, show_colnames = T,
+                   labels_row = label.new, fontsize_row = 6.5,
+                   labels_col = label.new.x,
+                   #breaks = seq(-3.5,3.5,0.07),
+                   color = color.new)
+dev.off()
+```
+
+
+
+## test trajectory      
+         
+           
+```{r}
+DEGs.P07 <- read.csv("./Anno1_DEGs/P07.CKO/P07_CKO.DEGs_Anno1.csv")
+```
+   
+```{r paged.print=FALSE}
+head(DEGs.P07)
+```   
+            
+            
+```{r}
+DEGs.P14 <- read.csv("./Anno1_DEGs/P14.CKO/P14_CKO.DEGs_Anno1.csv")
+```
+
+```{r paged.print=FALSE}
+head(DEGs.P14)
+```
+
+
+```{r}
+DEGs.P20 <- read.csv("./Anno1_DEGs/P20.CKO/P20_CKO.DEGs_Anno1.csv")
+```
+
+```{r paged.print=FALSE}
+head(DEGs.P20)
+```
+
+
+```{r}
+DEGs.P21 <- read.csv("./Anno1_DEGs/P21.ABL/P21_ABL.DEGs_Anno1.csv")
+```
+
+```{r paged.print=FALSE}
+head(DEGs.P21)
+```
+
+
+```{r}
+DEGs.stage <- read.csv("./Anno1_DEGs/Stage/Stage_WT.DEGs_Anno1.csv")
+```
+
+```{r paged.print=FALSE}
+head(DEGs.stage)
+```
+
+```{r eval=FALSE, include=FALSE}
+# filtering 
+DIG <- grep(paste0("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|",
+                   "^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^Egr|^Isg|^Stat|^Ifi|-ps|^H2-|",
+                   "^Atp|^H2|^Rna|os$|",
+                   "^AA|^AC|^AI|^AU|^AW|^AY|^B1|^BB|^BC|^D1|^D6|^C4|^Gm|^Hist|^Lars|Rik$|Rik2$|Sor$|^tdT|EGFP$"),
+            rownames(GEX.seur),value = T)
+
+# sex-relaged genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+
+### test Hypergeo      
+             
+
+```{r}
+DEG.all <- list(tractory.features=test.feat,
+                P00=(DEGs.stage %>% filter(Anno=="All" & cluster=="P00.WT" & p_val_adj<0.01))$gene,
+                P07=(DEGs.stage %>% filter(Anno=="All" & cluster=="P07.WT" & p_val_adj<0.01))$gene,
+                P14=(DEGs.stage %>% filter(Anno=="All" & cluster=="P14.WT" & p_val_adj<0.01))$gene,
+                P21=(DEGs.stage %>% filter(Anno=="All" & cluster=="P21.WT" & p_val_adj<0.01))$gene,
+                P28=(DEGs.stage %>% filter(Anno=="All" & cluster=="P28.WT" & p_val_adj<0.01))$gene,
+                
+                P07.CKO=(DEGs.P07 %>% filter(Anno=="All" & cluster=="P07.CKO" & p_val_adj<0.01))$gene,
+                P07.CTL=(DEGs.P07 %>% filter(Anno=="All" & cluster=="P07.CTL" & p_val_adj<0.01))$gene,
+                P14.CKO=(DEGs.P14 %>% filter(Anno=="All" & cluster=="P14.CKO" & p_val_adj<0.01))$gene,
+                P14.CTL=(DEGs.P14 %>% filter(Anno=="All" & cluster=="P14.CTL" & p_val_adj<0.01))$gene,
+                P20.CKO=(DEGs.P20 %>% filter(Anno=="All" & cluster=="P20.CKO" & p_val_adj<0.01))$gene,
+                P20.CTL=(DEGs.P20 %>% filter(Anno=="All" & cluster=="P20.CTL" & p_val_adj<0.01))$gene,
+                P21.ABL=(DEGs.P21 %>% filter(Anno=="All" & cluster=="P21.ABL" & p_val_adj<0.01))$gene,
+                P21.CTL=(DEGs.P21 %>% filter(Anno=="All" & cluster=="P21.CTL" & p_val_adj<0.01))$gene
+                )
+```
+
+
+```{r}
+# filtering 
+DIG <- grep(paste0("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|",
+                   "^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^Egr|^Isg|^Stat|^Ifi|-ps|^H2-|",
+                   "^Atp|^H2|^Rna|os$|",
+                   "^AA|^AC|^AI|^AU|^AW|^AY|^B1|^BB|^BC|^D1|^D6|^C4|^Gm|^Hist|^Lars|Rik$|Rik2$|Sor$|^tdT|EGFP$"),
+            rownames(GEX.seur),value = T)
+
+# sex-relaged genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+
+```{r}
+DEG.all <- lapply(DEG.all, function(x){
+  setdiff(x, c(DIG,SRG,CC_gene))
+})
+```
+
+
+```{r}
+lapply(DEG.all, length)
+```
+
+
+```{r paged.print=FALSE}
+for(NN in names(DEG.all)[7:14]){
+  
+  write.table(DEG.all[[NN]],paste0("./Trajectory/DEGS_GO_CKO/DEG_all.",NN,".txt"),row.names = F, col.names = F, quote = F)
+}
+```
+
+
+#### preparation           
+
+```{r}
+term2gene <- data.frame(Term = c(rep("P00",lapply(DEG.all, length)[["P00"]]),
+                                 rep("P07",lapply(DEG.all, length)[["P07"]]),
+                                 rep("P14",lapply(DEG.all, length)[["P14"]]),
+                                 rep("P21",lapply(DEG.all, length)[["P21"]]),
+                                 rep("P28",lapply(DEG.all, length)[["P28"]])),
+                        Gene = c(DEG.all[["P00"]],
+                                 DEG.all[["P07"]],
+                                 DEG.all[["P14"]],
+                                 DEG.all[["P21"]],
+                                 DEG.all[["P28"]]))
+  
+```
+
+
+```{r}
+test.P07CKO <- clusterProfiler::enricher(gene = DEG.all[["P07.CKO"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P07CKO)
+```
+
+
+```{r}
+test.P07CTL <- clusterProfiler::enricher(gene = DEG.all[["P07.CTL"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P07CTL)
+```
+
+
+```{r}
+test.P14CKO <- clusterProfiler::enricher(gene = DEG.all[["P14.CKO"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P14CKO)
+```
+
+
+```{r}
+test.P14CTL <- clusterProfiler::enricher(gene = DEG.all[["P14.CTL"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P14CTL)
+```
+
+
+```{r}
+test.P20CKO <- clusterProfiler::enricher(gene = DEG.all[["P20.CKO"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P20CKO)
+```
+
+
+```{r}
+test.P20CTL <- clusterProfiler::enricher(gene = DEG.all[["P20.CTL"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P20CTL)
+```
+
+
+```{r}
+test.P21ABL <- clusterProfiler::enricher(gene = DEG.all[["P21.ABL"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P21ABL)
+```
+
+
+```{r}
+test.P21CTL <- clusterProfiler::enricher(gene = DEG.all[["P21.CTL"]],
+                                         pvalueCutoff = 1,
+                                         pAdjustMethod = "BH",
+                                         qvalueCutoff = 1,
+                                         minGSSize = 10,
+                                         maxGSSize = 2000,
+                                         TERM2GENE = term2gene,
+                                         universe = DEG.all$tractory.features)
+
+as.data.frame(test.P21CTL)
+```
+
+
+```{r}
+enrich.df <- list(P07.CKO=as.data.frame(test.P07CKO) %>% arrange(ID),
+                  P07.CTL=as.data.frame(test.P07CTL) %>% arrange(ID),
+                  P14.CKO=as.data.frame(test.P14CKO) %>% arrange(ID),
+                  P14.CTL=as.data.frame(test.P14CTL) %>% arrange(ID),
+                  P20.CKO=as.data.frame(test.P20CKO) %>% arrange(ID),
+                  P20.CTL=as.data.frame(test.P20CTL) %>% arrange(ID),
+                  P21.ABL=as.data.frame(test.P21ABL) %>% arrange(ID),
+                  P21.CTL=as.data.frame(test.P21CTL) %>% arrange(ID))
+
+enrich.df <- lapply(names(enrich.df),function(x){
+  
+  data.frame(Enrich = x,
+             enrich.df[[x]])
+  
+})
+
+
+enrich.df
+
+```
+
+```{r}
+enrich.df.combine <- enrich.df[[1]]
+
+for(nn in 2:length(enrich.df)){
+  enrich.df.combine <- rbind(enrich.df.combine, enrich.df[[nn]])
+}
+
+enrich.df.combine
+```
+
+
+```{r}
+#write.csv(enrich.df.combine,"./Trajectory/Hypergeo/DEGs.enrichment.hypergeometric.csv",col.names = T, row.names = F)
+```
+
+```{r}
+length(enrich.df)
+```
+
+```{r}
+enrich.df.combine$GeneRatio.1 <- as.numeric(sapply(enrich.df.combine$GeneRatio, function(x){strsplit(x,"/",fix=T)[[1]][1]}))
+enrich.df.combine$BgRatio.1 <- as.numeric(sapply(enrich.df.combine$BgRatio, function(x){strsplit(x,"/",fix=T)[[1]][1]}))
+enrich.df.combine$GeneRatio.2 <- as.numeric(sapply(enrich.df.combine$GeneRatio, function(x){strsplit(x,"/",fix=T)[[1]][2]}))
+```
+
+
+```{r}
+as.numeric(sapply(enrich.df.combine$GeneRatio, function(x){strsplit(x,"/",fix=T)[[1]][1]}))
+```
+
+#### plot     
+
+```{r fig.height=3.6, fig.width=4.5}
+dot1 <- enrich.df.combine
+dot1$p.adjust[dot1$p.adjust < 1e-6] <- 1e-6
+
+p1.hyper <- ggplot(dot1, aes(x=ID, y=Enrich,
+                              fill= -log10(p.adjust),
+                              size=as.numeric(GeneRatio.1)/as.numeric(BgRatio.1))) + 
+  geom_point(shape=21,color="lightgrey") +
+  scale_fill_gradientn(colors = c("skyblue","white","yellow","red"), 
+  #scale_color_gradientn(colors = material.heat(100), 
+                        values = scales::rescale(c(0,-log10(0.05),2,6))) +
+   scale_size_continuous(range = c(2, 10)) +
+  guides(size= guide_legend(order=1, title = "GenesetRatio")) +
+  labs(x="Geneset of stage-DEGs in trajectory features", y= "Enrichment of CTL/CKO-DEGs") +
+  theme_classic() 
+p1.hyper
+p1.hyper + scale_fill_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=3.6, fig.width=4.5}
+p2.hyper <- ggplot(dot1, aes(x=ID, y=Enrich,
+                              fill= -log10(p.adjust),
+                              size=as.numeric(GeneRatio.1/GeneRatio.2) )) + 
+  geom_point(shape=21, color="lightgrey") +
+  scale_fill_gradientn(colors = c("skyblue","white","yellow","red"), 
+  #scale_color_gradientn(colors = material.heat(100),  
+                        values = scales::rescale(c(0,-log10(0.05),2,6))) +
+  scale_size_continuous(range = c(2.5, 10)) +
+  guides(size= guide_legend(order=1, title = "GeneRatio")) +
+  labs(x="Geneset of stage-DEGs in trajectory features", y= "Enrichment of CTL/CKO-DEGs") +
+  theme_classic() 
+p2.hyper
+p2.hyper + scale_fill_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=3.6, fig.width=4}
+ggplot(dot1, aes(x=ID, y=Enrich,
+                              color= -log10(p.adjust),
+                              size=as.numeric(GeneRatio.1/GeneRatio.2) )) + 
+  geom_point() +
+  scale_color_gradientn(colors = c("skyblue","white","red"), 
+                        values = scales::rescale(c(0,-log10(0.05),6))) +
+  
+  guides(size= guide_legend(order=1, title = "GeneRatio")) +
+  labs(x="Geneset of stage-DEGs in trajectory features", y= "Enrichment of CTL/CKO-DEGs") +
+  theme_classic() 
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./Trajectory/Hypergeo/p.Hypergeometric.ratio1.pdf",
+       plot = p1.hyper,
+       width = 4.5,height = 3.6)
+ggsave("./Trajectory/Hypergeo/p.Hypergeometric.ratio1.s.pdf",
+       plot = p1.hyper + scale_fill_gradientn(colors = material.heat(100)),
+       width = 4.5,height = 3.6)
+
+ggsave("./Trajectory/Hypergeo/p.Hypergeometric.ratio2.pdf",
+       plot = p2.hyper,
+       width = 4.5,height = 3.6)
+ggsave("./Trajectory/Hypergeo/p.Hypergeometric.ratio2.s.pdf",
+       plot = p2.hyper + scale_fill_gradientn(colors = material.heat(100)),
+       width = 4.5,height = 3.6)
+```
+
+
+### test avg-heatmap                    
+      
+#### avg matrix, t1                       
+
+##### calculate zscore after SCT-data averaging       
+
+```{r}
+mat.avg <-    data.frame(P00=rowMeans(st1.seur@assays$SCT@data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P00.WT"))]),
+                         P07=rowMeans(st1.seur@assays$SCT@data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P07.WT"))]),
+                         P14=rowMeans(st1.seur@assays$SCT@data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P14.WT"))]),
+                         P21=rowMeans(st1.seur@assays$SCT@data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P21.WT"))]),
+                         P28=rowMeans(st1.seur@assays$SCT@data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P28.WT"))]),
+                         P07.CKO=rowMeans(st2_P07.seur@assays$SCT@data[,rownames(st2_P07.seur@meta.data %>% filter(batch_new == "P07.CKO"))]),
+                         P07.CTL=rowMeans(st2_P07.seur@assays$SCT@data[,rownames(st2_P07.seur@meta.data %>% filter(batch_new == "P07.CTL"))]),
+                         P14.CKO=rowMeans(st2_P14.seur@assays$SCT@data[,rownames(st2_P14.seur@meta.data %>% filter(batch_new == "P14.CKO"))]),
+                         P14.CTL=rowMeans(st2_P14.seur@assays$SCT@data[,rownames(st2_P14.seur@meta.data %>% filter(batch_new == "P14.CTL"))]),
+                         P20.CKO=rowMeans(st2_P20.seur@assays$SCT@data[,rownames(st2_P20.seur@meta.data %>% filter(batch_new == "P20.CKO"))]),
+                         P20.CTL=rowMeans(st2_P20.seur@assays$SCT@data[,rownames(st2_P20.seur@meta.data %>% filter(batch_new == "P20.CTL"))])
+                         )
+mat.avg <- as.matrix(mat.avg)
+```
+
+
+```{r paged.print=FALSE}
+dim(mat.avg)
+head(mat.avg)
+```
+
+
+#### avg matrix, t2                       
+
+##### directly using individual SCT-scaled.data for three datasets                   
+
+
+```{r}
+mat.avg.z2 <-    data.frame(P00=rowMeans(st1.seur@assays$SCT@scale.data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P00.WT"))]),
+                            P07=rowMeans(st1.seur@assays$SCT@scale.data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P07.WT"))]),
+                            P14=rowMeans(st1.seur@assays$SCT@scale.data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P14.WT"))]),
+                            P21=rowMeans(st1.seur@assays$SCT@scale.data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P21.WT"))]),
+                            P28=rowMeans(st1.seur@assays$SCT@scale.data[,rownames(st1.seur@meta.data %>% filter(batch_new == "P28.WT"))]),
+                            
+                            P07.CKO=rowMeans(st2_P07.seur@assays$SCT@scale.data[,rownames(st2_P07.seur@meta.data %>% filter(batch_new == "P07.CKO"))]),
+                            P07.CTL=rowMeans(st2_P07.seur@assays$SCT@scale.data[,rownames(st2_P07.seur@meta.data %>% filter(batch_new == "P07.CTL"))]),
+                            P14.CKO=rowMeans(st2_P14.seur@assays$SCT@scale.data[,rownames(st2_P14.seur@meta.data %>% filter(batch_new == "P14.CKO"))]),
+                            P14.CTL=rowMeans(st2_P14.seur@assays$SCT@scale.data[,rownames(st2_P14.seur@meta.data %>% filter(batch_new == "P14.CTL"))]),
+                            P20.CKO=rowMeans(st2_P20.seur@assays$SCT@scale.data[,rownames(st2_P20.seur@meta.data %>% filter(batch_new == "P20.CKO"))]),
+                            P20.CTL=rowMeans(st2_P20.seur@assays$SCT@scale.data[,rownames(st2_P20.seur@meta.data %>% filter(batch_new == "P20.CTL"))]),
+                            P21.ABL=rowMeans(st2_P21.seur@assays$SCT@scale.data[,rownames(st2_P21.seur@meta.data %>% filter(batch_new == "P21.ABL"))]),
+                            P21.CTL=rowMeans(st2_P21.seur@assays$SCT@scale.data[,rownames(st2_P21.seur@meta.data %>% filter(batch_new == "P21.CTL"))])
+                             )
+mat.avg.z2 <- as.matrix(mat.avg.z2)
+```
+
+
+
+```{r paged.print=FALSE}
+dim(mat.avg.z2)
+head(mat.avg.z2)
+```
+
+```{r fig.width=6, fig.height=6}
+pheatmap::pheatmap(mat.avg.z2, 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   color = color.test,
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by DEGpadj)")
+```
+
+
+```{r fig.width=6, fig.height=6}
+pheatmap::pheatmap(mat.avg.z2[test.feat,], 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   color = color.test,
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by Tc-like score)")
+```
+
+
+```{r eval=FALSE, include=FALSE}
+##
+#write.csv(mat.avg.z2, "./Trajectory/genewave/avg.matrix.SCT_scaledata.mean.sortby_DEGpadj.csv")
+
+pdf("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_DEGpadj.pdf", colormodel = "srgb",
+    width = 5.6,height = 5.6)
+pheatmap::pheatmap(mat.avg.z2, 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   color = color.test,
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by DEGpadj)")
+dev.off()
+
+png("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_DEGpadj.png", 
+    width = 560,height = 560)
+pheatmap::pheatmap(mat.avg.z2, 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   color = color.test,
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by DEGpadj)")
+dev.off()
+
+pdf("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_DEGpadj.s.pdf", colormodel = "srgb",
+    width = 5.6,height = 5.6)
+pheatmap::pheatmap(mat.avg.z2, 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   
+                   #color = color.test,
+                   color = material.heat(100),
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by DEGpadj)")
+dev.off()
+
+png("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_DEGpadj.s.png", 
+    width = 560,height = 560)
+pheatmap::pheatmap(mat.avg.z2, 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   
+                   #color = color.test,
+                   color = material.heat(100),
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by DEGpadj)")
+dev.off()
+
+#write.csv(mat.avg.z2[test.feat,], "./Trajectory/genewave/avg.matrix.SCT_scaledata.mean.sortby_Tcl.csv")
+
+pdf("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_Tcl.pdf", colormodel = "srgb",
+    width = 5.6,height = 5.6)
+pheatmap::pheatmap(mat.avg.z2[test.feat,], 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   color = color.test,
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by Tc-like score)")
+dev.off()
+
+png("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_Tcl.png", 
+    width = 560,height = 560)
+pheatmap::pheatmap(mat.avg.z2[test.feat,], 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   color = color.test,
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by Tc-like score)")
+dev.off()
+
+pdf("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_Tcl.s.pdf", colormodel = "srgb",
+    width = 5.6,height = 5.6)
+pheatmap::pheatmap(mat.avg.z2[test.feat,], 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   
+                   #color = color.test,
+                   color = material.heat(100),
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by Tc-like score)")
+dev.off()
+
+png("./Trajectory/genewave/avg.heatmap.SCT_scaledata.mean.sortby_Tcl.s.png", 
+    width = 560,height = 560)
+pheatmap::pheatmap(mat.avg.z2[test.feat,], 
+                   cluster_rows = F, cluster_cols = F,
+                   show_rownames = F,
+                   border_color = NA,
+                   gaps_col = c(5,7,9,11),
+                   
+                   #color = color.test,
+                   color = material.heat(100),
+                   breaks = seq(-0.2,0.2,0.004),
+                   main = "2,211 trajectory features\n(sorted by Tc-like score)")
+dev.off()
+```
+
+
+
+
+
+
+
+
+
