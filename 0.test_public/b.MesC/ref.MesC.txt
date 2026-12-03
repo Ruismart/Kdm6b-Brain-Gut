@@ -1,0 +1,22 @@
+GSE116514
+Kim, Ji-Eun et al. Nat Commun. 2020
+Single cell and genetic analyses reveal conserved populations and signaling mechanisms of gastrointestinal stromal niches
+
+GSE130681
+McCarthy, Neil et al. Cell Stem Cell. 2020
+Distinct Mesenchymal Cell Populations Generate the Essential Intestinal BMP Signaling Gradient
+
+GSE172261
+Jasso, Guadalupe J et al. PLoS Biol. 2022
+Colon stroma mediates an inflammation-driven fibroblastic response controlling matrix remodeling and healing
+
+GSE184158
+McCarthy, Neil et al. Dev Cell. 2023
+Smooth muscle contributes to the development and function of a layered intestinal stem cell niche
+
+GSE211275
+Kraiczy, Judith et al. Cell Stem Cell. 2023
+Graded BMP signaling within intestinal crypt architecture directs self-organization of the Wnt-secreting stem cell niche
+
+
+
