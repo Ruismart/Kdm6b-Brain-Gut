@@ -1,0 +1,693 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+  
+
+
+# GSE116514                      
+
+https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE116514           
+
+Ileum data                    
+
+
+test, 202209          
+
+
+##### load dependancies               
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("F:/Rstudio_analysis/analysis.10x.r")
+```
+
+
+## load data                 
+
+```{r}
+GEX <- read.table("../GSE116514_RAW/GSM3242185_Sample_DS19_gene_exon_tagged.dge.txt", header = TRUE)
+rownames(GEX) <- GEX$GENE
+GEX <- GEX[,-1]
+```
+
+
+```{r paged.print=FALSE}
+dim(GEX)
+GEX[1:5,1:5]
+```
+
+```{r}
+plot(sort(colSums(GEX),decreasing = T), ylim=c(0,12000), ylab = "processed counts", xlab="reordered cells")
+```
+
+
+## GEX                   
+
+```{r}
+GEX.seur <- CreateSeuratObject(counts = GEX,
+                               min.cells = 3,
+                               min.features = 100,
+                               project = "Ileum")
+GEX.seur
+```
+
+### filtering    
+
+#### MT genes   
+```{r}
+grep("^mt-",rownames(GEX.seur),value = T)
+```
+
+```{r}
+MT_gene <- grep("^mt-",rownames(GEX.seur),value = T)
+GEX.seur[["percent.mt"]] <- PercentageFeatureSet(GEX.seur, features = MT_gene)
+
+RP_gene <- grep("^Rps|^Rpl",rownames(GEX.seur),value = T)
+GEX.seur[["percent.rb"]] <- PercentageFeatureSet(GEX.seur, features = RP_gene)
+
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+
+```{r featurescatter,fig.width=10,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plota + plotb
+```
+
+
+#### filtering              
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = percent.mt < 10 & nFeature_RNA > 300 & nFeature_RNA < 2400 & nCount_RNA < 8000)
+GEX.seur
+```
+
+
+filtered obj        
+```{r fig.width=8, fig.height=5}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+```
+
+```{r fig.width=10,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plota + plotb
+```
+
+#### check cellcycle       
+```{r}
+s.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$s.genes))
+g2m.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$g2m.genes))
+
+GEX.seur <- CellCycleScoring(GEX.seur,
+                             s.features = s.genes,
+                             g2m.features = g2m.genes)
+```
+
+
+```{r}
+VlnPlot(GEX.seur, features = c("S.Score", "G2M.Score"), #group.by = "FB.info", 
+    ncol = 2, pt.size = 0.1)
+```
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- GEX.seur
+
+GEX.seur.cc <- NormalizeData(GEX.seur.cc)
+GEX.seur.cc <- FindVariableFeatures(GEX.seur.cc)
+GEX.seur.cc <- ScaleData(GEX.seur.cc)
+Idents(GEX.seur.cc) <- "Phase"
+RidgePlot(GEX.seur.cc, features = c("Pcna", "Top2a", "Mcm6", "Mki67"), ncol = 2)
+```
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- RunPCA(GEX.seur.cc, features = c(s.genes, g2m.genes))
+DimPlot(GEX.seur.cc, reduction = 'pca')
+```
+
+
+
+### Markers and Clusters            
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+```
+
+```{r message=FALSE, warning=FALSE,fig.width=12,fig.height=4}
+GEX.seur <- FindVariableFeatures(GEX.seur, selection.method = "vst", nfeatures = 1500)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(GEX.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur), 100)
+```
+
+```{r}
+head(VariableFeatures(GEX.seur), 300)
+```
+
+
+```{r}
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+
+#### PCA       
+
+```{r}
+# exclude MT genes  and more 
+
+#DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^Gm|^Hist",rownames(GEX.seur),value = T)
+
+DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Cd79|Lars2|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^AY|^AW|^AC|^BC|^Gm|^Hist|Rik$",
+            rownames(GEX.seur),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+GEX.seur <- RunPCA(GEX.seur, features = setdiff(VariableFeatures(object = GEX.seur),
+                                                c(MT_gene,
+                                                  DIG, 
+                                                  CC_gene) ))
+```
+
+```{r}
+length(setdiff(VariableFeatures(object = GEX.seur),
+                                                c(MT_gene,DIG, CC_gene) ))
+head(setdiff(VariableFeatures(object = GEX.seur),
+                                                c(MT_gene,DIG, CC_gene) ),300)
+```
+
+
+```{r pca,fig.width=12,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+```{r pcsheat,fig.width=12,fig.height=18}
+DimHeatmap(GEX.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur,ndims = 50)
+```
+
+
+```{r}
+PCs <- 1:16
+GEX.seur <- FindNeighbors(GEX.seur, dims = PCs, k.param = 20)
+GEX.seur <- FindClusters(GEX.seur, method = 'igraph' ,resolution = 0.6)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+GEX.seur <- RunTSNE(GEX.seur, dims=PCs, complexity=100)
+GEX.seur <- RunUMAP(GEX.seur, dims=PCs, n.neighbors = 20)
+```
+
+
+```{r fig.width=10.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T)
+```
+
+```{r fig.width=11,fig.height=9}
+FeaturePlot(GEX.seur, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+```{r fig.height=12, fig.width=12, message=FALSE, warning=FALSE}
+FeaturePlot(GEX.seur, features = c("Ptprc","Cd3d","Trac","Trdc",
+                                   "Cd4","Cd8a","Cd19","Mzb1",
+                                   "Tbx21","Ncr1","Klrb1c","Rorc",
+                                   "Gata3","Il5","Il13","Il4",
+                                   "Pcna","Top2a","Mcm6","Mki67",
+                                   "Epcam1",
+                                   "Pecam1","Lyve1","Pdgfrb","Smoc2",
+                                   "Etv1","kit","Plp1","Sox10","C1qa",
+                                   "Itgam","Itgax","Siglech","Csf3r",
+                                   "Siglecf","Ear6","Cd209a","Itgae"
+                                   ), cols = c("lightgrey","red"), ncol = 4)
+```
+
+
+
+```{r}
+markers.fib <- c("Pdgfra","Cd81","Adamdec1","Cd34",
+                 "Cd55","Grem1","Agt","Sox6",
+                 "Rspo1","Rspo2","Rspo3","F3",
+                 "Bmp3","Bmp5","Bmp7","Wnt5a",
+                 "Wnt2","Wnt2b",
+                 "Pi16","Il33","Ccl19",
+                 #"Barx1","Nog",
+                 "Map3k2","C3","Ifngr1",
+                 "Adh1","Pappa",#"Abtb16",
+                 "Serpina3n","Sfrp1",
+                 "Acta2","Pdgfrb","Foxl1","Ednrb",
+                 "Rgs5","Cnn1","Smoc2","Myh11"
+                 )
+```
+
+
+
+```{r fig.width=12, fig.height=21.6}
+FeaturePlot(GEX.seur, features = markers.fib, cols = c("lightgrey","red"))
+FeaturePlot(GEX.seur, features = markers.fib, cols = c("lightgrey","red"), reduction = "tsne")
+```
+
+```{r fig.width=8, fig.height=4}
+VlnPlot(GEX.seur, features = c("Acta2","Rgs5","Smoc2","Cnn1","Myh11"))
+```
+
+
+
+```{r}
+GEX.seur$sort_clusters <- factor(as.character(GEX.seur$seurat_clusters),
+                                 levels = c(8,3,0,1,2,4,
+                                            6,5,9,12,10,7,11,13))
+```
+
+
+
+
+
+## markers                         
+
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(GEX.seur) <- "sort_clusters"
+
+GEX.markers.pre <- FindAllMarkers(GEX.seur, only.pos = TRUE, min.pct = 0.1,
+                                  test.use = "MAST",
+                                  logfc.threshold = 0.25)
+#GEX.markers.pre <- read.table("GSE116514.Ileum_preAnno1.csv", header = TRUE, sep = ",")
+GEX.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+```{r}
+GEX.markers.pre %>% filter(gene %in% c("Cd81","Cd34"))
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(GEX.markers.pre, 
+            "GSE116514.Ileum_sort.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+
+write.table(GEX.markers.pre, 
+            "GSE116514.Ileum_preAnno1.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+
+```{r}
+GEX.markers.pre$cluster <- factor(as.character(GEX.markers.pre$cluster),
+                          levels = levels(GEX.seur$sort_clusters))
+
+markers.pre_t8 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.25) %>%
+                   top_n(n = 8, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t16 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.25) %>%
+                   top_n(n = 16, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t32 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1) %>%
+                   top_n(n = 32, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+markers.pre_t36 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1) %>%
+                   top_n(n = 36, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t48 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1) %>%
+                   top_n(n = 48, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r fig.width=7.6, fig.height=9.6}
+DotPlot(GEX.seur, features = rev(markers.pre_t48[1:64]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[65:128]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[129:192]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[193:256]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[257:320]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[321:384]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[385:448]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[449:512]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[513:553]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+```
+
+
+```{r eval=FALSE, fig.height=9.6, fig.width=7.6, include=FALSE}
+DotPlot(GEX.seur, features = rev(markers.pre_t48[577:640]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[641:704]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[705:768]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[769:832]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[833:890]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+
+```
+
+
+## refmapping                  
+
+### GES130681              
+
+```{r}
+#ref.seur <- readRDS("../GSE172261/analysis_GSE172261/GSE172261.sct.seur.rds")
+ref.seur <- readRDS("../../GSE130681/analysis_GSE130681/GSE130681.WM1_preAnno1.rds")
+ref.seur
+```
+
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(ref.seur, reduction = "umap", label = T, label.size = 2.8, repel = T, group.by = "seurat_clusters") + 
+  DimPlot(ref.seur, reduction = "umap", label = T, label.size = 2.8, repel = T, group.by = "preAnno1")
+```
+
+```{r}
+ref.seur <- RunUMAP(ref.seur, assay = "RNA", umap.method = "uwot-learn",dims = 1:30)
+```
+
+
+```{r}
+length(VariableFeatures(GEX.seur))
+
+length(VariableFeatures(ref.seur))
+
+length(intersect(VariableFeatures(GEX.seur),VariableFeatures(ref.seur)))
+
+```
+
+```{r paged.print=FALSE}
+head(ref.seur@meta.data)
+```
+
+
+```{r}
+anchors.ref <- FindTransferAnchors(
+  reference = ref.seur,
+  reference.assay = 'RNA',
+  query = GEX.seur,
+  query.assay = 'RNA',
+  reference.reduction = 'pca',
+  normalization.method = 'LogNormalize',
+  #features = intersect(VariableFeatures(GEX.seur),VariableFeatures(ref.seur)),
+  #reduction = 'cca',
+  reduction = "pcaproject",
+  dims = 1:30
+)
+```
+
+
+```{r}
+stroma.pred <- MapQuery(
+  anchorset = anchors.ref,
+  query = GEX.seur,
+  reference = ref.seur,
+  refdata = list(
+    atlas = "preAnno1"
+  ),
+  #reference.reduction = 'pca',
+  reduction.model = 'umap'
+)
+```
+
+
+```{r}
+stroma.pred
+```
+
+
+
+```{r}
+raw_p1 <- DimPlot(stroma.pred,
+                  reduction = 'umap',
+                  group.by = 'seurat_clusters',
+                  label=TRUE,
+                  label.size = 3,
+                  repel = F) + NoLegend()+ labs(title="local stroma")
+raw_p2 <- DimPlot(stroma.pred,
+                  reduction = 'umap',
+                  group.by = 'predicted.atlas',
+                  label=TRUE,
+                  label.size = 3,
+                  repel = T) + NoLegend()
+raw_p3 <- DimPlot(stroma.pred,
+                  reduction = 'ref.umap',
+                  group.by = 'seurat_clusters',
+                  label=TRUE,
+                  label.size = 3,
+                  repel = TRUE) + NoLegend()+ labs(title="") 
+raw_p4 <- DimPlot(stroma.pred,
+                  reduction = 'ref.umap',
+                  group.by = 'predicted.atlas',
+                  label=TRUE,
+                  label.size = 3,
+                  repel = TRUE) + NoLegend()
+```
+
+#### check          
+
+```{r, fig.height=8.4, fig.width=10}
+cowplot::plot_grid(raw_p1,raw_p2,raw_p3,raw_p4,
+                   ncol = 2)
+```
+
+```{r fig.height=4.2, fig.width=10}
+cowplot::plot_grid(raw_p1,raw_p2,ncol = 2)
+```
+
+
+```{r fig.height=4.5, fig.width=6}
+FeaturePlot(stroma.pred, features = "predicted.atlas.score")
+```
+
+```{r paged.print=FALSE}
+table(prediction=stroma.pred$predicted.atlas,
+      clusters=stroma.pred$sort_clusters)
+```
+
+```{r fig.width=6, fig.height=4}
+pheatmap::pheatmap(table(prediction=stroma.pred$predicted.atlas,
+      clusters=stroma.pred$sort_clusters),
+                   main = "Cell Count",
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")
+```
+
+```{r fig.width=6, fig.height=4}
+pheatmap::pheatmap(t(100*rowRatio(t(table(prediction=stroma.pred$predicted.atlas,
+                                clusters=stroma.pred$sort_clusters)))),
+                   main = "Cell Ratio",
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")
+```
+
+## preAnno1       
+
+
+```{r}
+GEX.seur$preAnno1 <-  as.character(GEX.seur$seurat_clusters)
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(8)] <- "lo1a"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(3)] <- "lo1b"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(0,1)] <- "lo2a"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(2,4)] <- "lo2b"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(6)] <- "MF"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(5)] <- "Telo"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(9)] <- "Cycling"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(12)] <- "Pericyte1"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(10)] <- "Pericyte2"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(7)] <- "LEC"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(11)] <- "C11"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(13)] <- "C13"
+
+GEX.seur$preAnno1 <- factor(GEX.seur$preAnno1,
+                            levels = c("lo1a","lo1b","lo2a","lo2b",
+                                       "MF","Telo","Cycling","Pericyte1","Pericyte2",
+                                       "LEC","C11","C13"))
+
+
+```
+
+
+
+```{r fig.width=10.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "seurat_clusters") + 
+  DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "preAnno1", repel = T, label.size = 3.4)
+```
+
+## markers                         
+
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(GEX.seur) <- "preAnno1"
+
+#GEX.markers.pre <- FindAllMarkers(GEX.seur, only.pos = TRUE, min.pct = 0.1,
+#                                  test.use = "MAST",
+#                                  logfc.threshold = 0.25)
+GEX.markers.pre <- read.table("GSE116514.Ileum_preAnno1.csv", header = TRUE, sep = ",")
+GEX.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+```{r}
+GEX.markers.pre %>% filter(gene %in% c("Cd81","Cd34"))
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(GEX.markers.pre, 
+            "GSE116514.Ileum_sort.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+
+write.table(GEX.markers.pre, 
+            "GSE116514.Ileum_preAnno1.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+
+```{r}
+GEX.markers.pre$cluster <- factor(as.character(GEX.markers.pre$cluster),
+                          levels = levels(GEX.seur$preAnno1))
+
+markers.pre_t8 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.25) %>%
+                   top_n(n = 8, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t16 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.25) %>%
+                   top_n(n = 16, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t32 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1) %>%
+                   top_n(n = 32, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+markers.pre_t36 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1) %>%
+                   top_n(n = 36, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t48 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1) %>%
+                   top_n(n = 48, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r fig.width=7.6, fig.height=9.6}
+DotPlot(GEX.seur, features = rev(markers.pre_t48[1:64]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[65:128]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[129:192]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[193:256]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[257:320]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[321:384]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[385:448]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(GEX.seur, features = rev(markers.pre_t48[449:507]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+#DotPlot(GEX.seur, features = rev(markers.pre_t48[513:553]))  + coord_flip() + 
+#  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+```
+
+```{r}
+#saveRDS(GEX.seur,"./GSE116514.Ileum_preAnno1.rds")
+```
+
+
+
+
+

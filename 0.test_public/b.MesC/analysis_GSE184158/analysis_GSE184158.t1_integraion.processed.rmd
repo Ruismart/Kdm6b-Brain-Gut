@@ -1,0 +1,767 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# test GSE184158           
+       
+         
+public datasets from McCarthy N, Shivdasani RA et al. DevCell. 2023        
+https://www.sciencedirect.com/science/article/pii/S1534580723000709           
+https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184158           
+        
+
+
+without cycling in final obj                         
+
+
+```{r message=FALSE, warning=FALSE}
+source("/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+to do integration                 
+
+
+## clean up                     
+
+
+### load              
+
+
+```{r}
+GEX.seur <- readRDS("./GSE184158.obj0.merge_pre.rds")
+GEX.seur
+```
+
+```{r fig.width=20.5,fig.height=7.8}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "preAnno1") + DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno2")
+```
+
+
+### filtering          
+
+
+```{r}
+levels(GEX.seur$preAnno2)
+```
+
+```{r}
+# remove Immune/Epithelial/FRC(Ccl19+ Fibroblast)/Cycling(all .0)
+#    keep Neuroglial (as fig.3a)
+save.preA <- grep("Bcell|Tcell|ILC|Myeloid|EpC|Mix|FRC|.0",levels(GEX.seur$preAnno2),value = T, invert = T)
+save.preA                    
+```
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset=preAnno2 %in% save.preA)
+GEX.seur
+```
+
+
+```{r fig.width=18.5,fig.height=7.8}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "preAnno1") + DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno2")
+```
+              
+            
+## integration        
+            
+           
+```{r}
+GEX.seur$stage.new <- as.character(GEX.seur$stage)
+
+GEX.seur$stage.new[GEX.seur$stage.new %in% c("P01","P02")] <- "P01P02"
+GEX.seur$stage.new[GEX.seur$stage.new %in% c("P04","P05")] <- "P04P05"
+
+GEX.seur$stage.new <- factor(GEX.seur$stage.new,
+                             levels = c("P01P02","P04P05",
+                                        "P09","P14"))
+```
+           
+           
+```{r}
+## this part would determine the final integration shapes
+#    some would keep/remove 'batch' effects in the umap 
+
+#Idents(GEX.seur) <- "orig.ident"
+#Idents(GEX.seur) <- "stage"
+#Idents(GEX.seur) <- "cnt"
+Idents(GEX.seur) <- "stage.new"
+Idents(GEX.seur)[1:5]
+```
+               
+### correction            
+                 
+```{r}
+# separate obj by condition
+#    SCT by replicate
+# then integrate
+
+batchcor.seu.list <- list()
+
+for(ttt in levels(Idents(GEX.seur))){
+  ttt.seu <- subset(GEX.seur, subset=stage.new == ttt)
+  Idents(ttt.seu) <- "orig.ident"
+  ttt.seu <- SCTransform(ttt.seu, variable.features.n = 3000, vst.flavor="v2",
+                         return.only.var.genes = FALSE)
+  batchcor.seu.list[[ttt]] <- ttt.seu
+}
+
+batchcor.seu.list
+```               
+
+
+```{r}
+gc()
+```
+
+
+```{r}
+rm(ttt.seu)
+rm(GEX.seur)
+gc()
+```
+
+
+```{r}
+features.raw <- SelectIntegrationFeatures(object.list = batchcor.seu.list, nfeatures = 3000)
+head(features.raw,300)
+```
+
+
+```{r}
+DIG <- grep("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^AY|^AA|^AW|^BC|^Gm|^Hist|Lars2|Rik$",
+            features.raw,value = T)
+
+# gender-relaged genes
+GRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+```{r}
+DIG
+```
+
+```{r}
+CC_gene
+```
+
+```{r}
+features.filt <- setdiff(features.raw, c(DIG,CC_gene,GRG))
+length(features.filt)
+head(features.filt,300)
+```
+
+```{r}
+GRG %in% features.raw
+GRG %in% features.filt
+```
+
+
+```{r}
+length(features.raw)
+length(features.filt)
+```
+
+
+```{r}
+all.anchors <- FindIntegrationAnchors(object.list = batchcor.seu.list,
+                                      dims = 1:50,
+                                      anchor.features = features.filt)
+```
+
+
+
+```{r}
+rm(batchcor.seu.list)
+gc()
+```
+
+
+```{r}
+all.anchors
+```
+
+```{r}
+all.anchors <- IntegrateData(anchorset = all.anchors, dims = 1:50)
+```
+
+```{r}
+all.anchors
+```
+
+```{r}
+gc()
+```           
+
+         
+
+### re-clustering         
+
+```{r}
+all.anchors <- ScaleData(object = all.anchors, verbose = TRUE, 
+                         vars.to.regress = c("percent.mt","percent.rb","nCount_RNA","stage.new"))
+```
+
+
+```{r}
+gc()
+```
+
+```{r}
+length(all.anchors@assays$integrated@var.features)
+```
+
+```{r}
+all.anchors <- RunPCA(all.anchors, do.print = TRUE,
+                      features = all.anchors@assays$integrated@var.features,
+                      seed.use = 133,
+                      npcs = 100,
+                      verbose = T)
+```
+
+
+```{r}
+ElbowPlot(all.anchors, ndims = 100)
+```
+
+```{r}
+ElbowPlot(all.anchors, ndims = 50)
+```
+
+```{r}
+DefaultAssay(all.anchors) <- "integrated"
+PCsct <- 1:36
+```
+
+```{r}
+all.anchors <- FindNeighbors(all.anchors, k.param = 20, dims = PCsct, compute.SNN = T, reduction = 'pca', verbose = T)
+all.anchors <- FindClusters(all.anchors, dims.use = PCsct, algorithm = 1, save.SNN =T, resolution =1.3, reduction = 'pca', verbose = T)
+```
+
+
+```{r}
+all.anchors <- RunTSNE(object = all.anchors, assay = "integrated", seed.use = 151, dims = PCsct, complexity=100)
+all.anchors <- RunUMAP(object = all.anchors, assay = "integrated", seed.use = 151, dims = PCsct, n.neighbors = 20)
+```
+
+
+```{r}
+## set levels
+
+all.anchors$preAnno1 <- factor(as.character(all.anchors$preAnno1),
+                               levels = c("PRAIC","PRACF","TropC",
+                                          "F4","FibUn","ISEMF","MF",
+                                          "SMC","Pericyte","LEC","BEC",
+                                          "ICC","Meso","Neuglia"))
+
+all.anchors$preAnno2 <- factor(as.character(all.anchors$preAnno2),
+                               levels = c(paste0("PRAIC.",1:3),
+                                          paste0("PRACF.",1:4),
+                                          paste0("TropC.",1:4),
+                                          "F4","FibUn","ISEMF",
+                                          "LPM","MM","SMP",
+                                          paste0("MP.",1:3),
+                                          paste0("Peri.",1:2),
+                                          paste0("LEC.",1:2),
+                                          paste0("BEC.",1:2),
+                                          "ICC","Meso",
+                                          paste0("Neuglia.",1:2),paste0("Glia.",1:2),"Neuron"
+                                          
+                                          ))
+
+```
+
+
+```{r}
+#saveRDS(all.anchors, "./GSE184158.obj1.integ_pre.rds")
+```
+
+
+```{r fig.width=12.8, fig.height=4.5}
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'tsne', group.by = "seurat_clusters") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+
+
+```{r fig.width=18.5,fig.height=7.8}
+DimPlot(all.anchors, reduction = "umap", label = T, group.by = "preAnno1") + 
+  DimPlot(all.anchors, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno2")
+```
+
+
+```{r fig.width=18.5,fig.height=7.2}
+pp.test <- DimPlot(all.anchors, label = T, pt.size = 0.55, repel = F, reduction = 'umap', group.by = "seurat_clusters", raster = T) + 
+  DimPlot(all.anchors, reduction = "umap", label = T, label.size = 3.1, pt.size = 0.55, group.by = "preAnno2", raster = T)
+pp.test
+```
+
+
+```{r fig.width=10.8, fig.height=4.5}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "stage") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno1")
+```
+
+```{r fig.width=10.8, fig.height=4.5}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "stage.new") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno1")
+```
+
+```{r  fig.width=15.6, fig.height=6.9}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "rep", split.by = "cnt", ncol = 5)
+```
+
+
+```{r  fig.width=13.6, fig.height=3.9}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno2", split.by = "stage.new", ncol = 4)
+```
+
+
+```{r  fig.width=12.6, fig.height=3.9}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno1", split.by = "stage.new", ncol = 4)
+```
+
+
+
+## test          
+
+
+### markers           
+
+
+```{r}
+DefaultAssay(all.anchors) <- "SCT"
+
+all.anchors <- ScaleData(all.anchors, features = rownames(all.anchors))
+```
+
+```{r fig.width=12, fig.height=2.5}
+FeaturePlot(all.anchors, features = c("Pdgfra","Cd81","Cd34","Adamdec1"),ncol = 4)
+```
+
+
+#### sort_clusters                
+
+
+```{r}
+# sort
+all.anchors$sort_clusters <- factor(as.character(all.anchors$seurat_clusters),
+                                    levels = c(3,8,31,29,26,21,    # PRAIC/MSC
+                                               0,40,20,4,      # PRACF/F0
+                                               1,5,25,18,14,30,    # Trophocyte/F1
+                                               2,   # F4
+                                               10,   # F5
+                                               42,  # FibUn
+                                               36,  # ISEMF/Telocyte
+                                               37,  # MF-LPM
+                                               9,   # MF-MM1
+                                               41,  # MF-MM2
+                                               35,  # SMC-SMP1
+                                               39,  # SMC-SMP2
+                                               34,  # SMC-MP1
+                                               24,  # SMC-MP2
+                                               43,22,  # ICC
+                                               23,16,6,   # Pericyte
+                                               11,33,   # LEC
+                                               7,27,    # BEC
+                                               32,     # Mesothelial
+                                               12,15, 28,17,13, 38, 19    # Neuroglial
+                                               
+                                               )
+                                    )
+
+
+## Anno1/2      
+#
+all.anchors$Anno1 <- as.character(all.anchors$seurat_clusters)
+all.anchors$Anno1[all.anchors$Anno1 %in% c(3,8,31,29,26,21)] <- "PRAIC"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(0,40,20,4)] <- "PRACF"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(1,5,25,18,14,30)] <- "TropC"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(2)] <- "F4"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(10)] <- "F5"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(42)] <- "FibUn"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(36)] <- "ISEMF"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(37)] <- "LPM"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(9,41)] <- "MM"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(35,39)] <- "SMP"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(34,24)] <- "MP"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(43,22)] <- "ICC"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(23,16,6)] <- "Pericyte"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(11,33)] <- "LEC"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(7,27)] <- "BEC"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(32)] <- "Meso"
+all.anchors$Anno1[all.anchors$Anno1 %in% c(12,15,28,17,13,38,19)] <- "Neuglia"
+
+all.anchors$Anno1 <- factor(all.anchors$Anno1,
+                            levels = c("PRAIC","PRACF","TropC","F4",
+                                       "F5","FibUn","ISEMF","LPM",
+                                       "MM","SMP","MP","ICC","Pericyte",
+                                       "LEC","BEC","Meso","Neuglia"))  
+#
+all.anchors$Anno2 <- as.character(all.anchors$seurat_clusters)
+all.anchors$Anno2[all.anchors$Anno2 %in% c(3)] <- "PRAIC.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(8)] <- "PRAIC.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(31)] <- "PRAIC.3"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(29)] <- "PRAIC.4"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(26)] <- "PRAIC.5"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(21)] <- "PRAIC.6"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(0)] <- "PRACF.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(40)] <- "PRACF.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(20)] <- "PRACF.3"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(4)] <- "PRACF.4"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(1)] <- "TropC.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(5)] <- "TropC.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(25)] <- "TropC.3"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(18)] <- "TropC.4"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(14)] <- "TropC.5"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(30)] <- "TropC.6"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(2)] <- "F4"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(10)] <- "F5"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(42)] <- "FibUn"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(36)] <- "ISEMF"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(37)] <- "LPM"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(9)] <- "MM.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(41)] <- "MM.2"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(35)] <- "SMP.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(39)] <- "SMP.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(34)] <- "MP.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(24)] <- "MP.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(43,22)] <- "ICC"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(23)] <- "Peri.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(16)] <- "Peri.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(6)] <- "Peri.3"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(11)] <- "LEC.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(33)] <- "LEC.2"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(7)] <- "BEC.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(27)] <- "BEC.2"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(32)] <- "Meso"
+
+all.anchors$Anno2[all.anchors$Anno2 %in% c(12)] <- "Neuglia.1"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(15)] <- "Neuglia.2"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(28)] <- "Neuglia.3"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(17)] <- "Neuglia.4"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(13)] <- "Neuglia.5"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(38)] <- "Neuglia.6"
+all.anchors$Anno2[all.anchors$Anno2 %in% c(19)] <- "Neuglia.7"
+
+all.anchors$Anno2 <- factor(all.anchors$Anno2,
+                            levels = c(paste0("PRAIC.",1:6),
+                                       paste0("PRACF.",1:4),
+                                       paste0("TropC.",1:6),
+                                       "F4","F5","FibUn","ISEMF","LPM",
+                                       paste0("MM.",1:2),
+                                       paste0("SMP.",1:2),
+                                       paste0("MP.",1:2),
+                                       "ICC",
+                                       paste0("Peri.",1:3),
+                                       paste0("LEC.",1:2),
+                                       paste0("BEC.",1:2),
+                                       "Meso",
+                                       paste0("Neuglia.",1:7)))  
+
+```
+
+
+```{r fig.width=15.5, fig.height=8}
+# mesenchymal markers
+
+check.m3 <- c("Pdgfra","Cd81","Kcnn3","Kitl",
+              "Ptn","Gdf10","Prdm2","Gata6",
+              "Nrk","Cd34","Cd55","Col8a2",
+              "Piezo2","Grem1","Ccl19","C3",
+              "Il7","Ifit1","Ifit3","Stat1",
+              "Tnc","Adamdec1","Col15a1","Ereg",
+              "Col6a5","Cxcl16","Ccl11","Agt",
+              "Wnt4","Adgrl3",
+              "Ednrb","Bmp5","Bmp7","Bmp3",
+              "Lrrc15","Frem2",
+              "Tes","Grem2","Pitx1","Acta2",
+              "Actg2","Tspan12","Lrig1",
+              "Pcp4","Pdgfrb","Kcnk3",
+              "Kit",
+              "P2ry14","Notch3","Nrip2","Rcan2",
+              
+              "Top2a","Mki67","Pcna","Lyve1",
+              "Reln","Fgl2","Cdh5","Pecam1",
+              "Ly6a",
+              "Krt19","Krt18","Krt8","Piezo1",
+              "Rspo1",
+              
+              "Rspo2","Rspo3","Wt1",
+              "Myh11","Pdpn","Bmp2","Gli1", 
+              "Etv1","Ano1","Nog","Chl1",
+              "Chrdl1","Osr1","Hhip",
+              "Sox10","Plp1","Gfap","Rxrg",
+              "Actl6b","Phox2b","Chat","Nos1")
+
+
+pp.markers.m3 <- DotPlot(all.anchors, features = check.m3, group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1)) + scale_y_discrete(limits=rev)
+
+
+pp.markers.m3 
+```
+
+
+```{r fig.width=16.5, fig.height=8}
+# mesenchymal markers
+pp.markers.m3a <- DotPlot(all.anchors, features = check.m3, group.by = "Anno2",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1)) + scale_y_discrete(limits=rev)
+
+
+pp.markers.m3a 
+```
+           
+
+```{r fig.width=20.5,fig.height=7.8}
+DimPlot(all.anchors, reduction = "umap", label = T, group.by = "Anno1") + DimPlot(all.anchors, reduction = "umap", label = T, label.size = 3.2, group.by = "Anno2")
+```
+
+```{r  fig.width=14.6, fig.height=3.9}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno2", split.by = "stage.new", ncol = 4)
+```
+
+
+```{r  fig.width=12.6, fig.height=3.9}
+DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "Anno1", split.by = "stage.new", ncol = 4)
+```
+
+```{r fig.width=9.5, fig.height=8.2}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(data.frame(newcluster=all.anchors$Anno2,
+                 condition=all.anchors$orig.ident)),
+                   main = "Cell Count",
+                  gaps_col = c(2,3,4,6,7,10,11), 
+                  gaps_row = c(6,10,16,18,19,20,28,31,35,36),
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+pheatmap::pheatmap(100*t(rowRatio(t(table(data.frame(newcluster=all.anchors$Anno2,
+                 condition=all.anchors$orig.ident))))),
+                   main = "Cell Ratio(column)",
+                  gaps_col = c(2,3,4,6,7,10,11),  
+                  gaps_row = c(6,10,16,18,19,20,28,31,35,36),
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol = 2)
+```
+
+```{r fig.width=9.5, fig.height=8.2}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(data.frame(newcluster=all.anchors$Anno2,
+                 condition=all.anchors$orig.ident))[1:36,],
+                   main = "Cell Count",
+                  gaps_col = c(2,3,4,6,7,10,11),  
+                  gaps_row = c(6,10,16,18,19,20,28,31,35), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+pheatmap::pheatmap(100*t(rowRatio(t(table(data.frame(newcluster=all.anchors$Anno2,
+                 condition=all.anchors$orig.ident))[1:36,]))),
+                   main = "Cell Ratio(column)",
+                   gaps_col = c(2,3,4,6,7,10,11),  
+                   gaps_row = c(6,10,16,18,19,20,28,31,35),
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol = 2)
+```
+
+
+
+#### all markers      
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(all.anchors) <- "Anno2"
+
+#all.anchors <- PrepSCTFindMarkers(all.anchors, assay = "SCT")
+```
+
+
+```{r}
+#saveRDS(all.anchors, "./GSE184158.obj1.integ_pre.rds")
+all.anchors <- readRDS("./GSE184158.obj1.integ_pre.rds")
+```
+
+
+```{r}
+all.anchors
+```
+
+
+
+```{r}
+all.anchors@assays$SCT@SCTModel.list
+```
+
+
+```{r}
+Idents(all.anchors)[1:5]
+```
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+#Anno2.markers.pre <- FindAllMarkers(all.anchors, only.pos = TRUE, min.pct = 0.05,
+#                                    assay = "SCT",
+#                                    test.use = "MAST",
+#                                    logfc.threshold = 0.25)
+Anno2.markers.pre <- read.table("GSE184158.obj1.integ_Anno2.markers.csv", header = TRUE, sep = ",")
+Anno2.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(Anno2.markers.pre, 
+            "GSE184158.obj1.integ_Anno2.markers.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+```{r}
+Anno2.markers.pre$cluster <- factor(as.character(Anno2.markers.pre$cluster),
+                                    levels = levels(all.anchors$Anno2))
+
+markers.pre_t60 <- (Anno2.markers.pre %>% group_by(cluster) %>% 
+                    filter(pct.1>0.05 & gene %in% grep("Rps|Rpl|mt-|Hsp",gene,invert = T,value = T)) %>%
+                    top_n(n = 60, wt = avg_log2FC) %>%
+                    ungroup() %>%
+                    arrange(desc(avg_log2FC*pct.1),gene) %>%
+                    distinct(gene, .keep_all = TRUE) %>%
+                    arrange(cluster,p_val_adj))$gene
+
+```
+
+
+
+```{r fig.width=9.6, fig.height=10.6}
+DotPlot(all.anchors, features = rev(markers.pre_t60[1:64]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[65:128]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[129:192]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[193:256]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[257:320]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[321:384]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[385:448]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[449:512]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[513:576]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[577:640]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[641:704]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[705:768]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[769:832]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[833:896]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+DotPlot(all.anchors, features = rev(markers.pre_t60[897:960]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+```
+
+```{r fig.width=9.6, fig.height=6.6}
+DotPlot(all.anchors, features = rev(markers.pre_t60[961:993]))  + coord_flip() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+```
+
+
+### aptly.epc             
+
+
+```{r}
+source("../../../demo.function/aptly.epc_seur.R")
+load("../../../demo.package/aptly.epc/data/mat.coef.RData")
+```
+
+
+```{r}
+all.anchors <- aptly.epc_seur(seur.obj = all.anchors,
+                              assay = "SCT",
+                              condition = "stage",
+                              stsp = "P01")
+```
+
+
+
+##### density plot for traj.score of all single cells           
+```{r fig.width=9, fig.height=4.5}
+
+p.s2 <- as.data.frame(all.anchors@meta.data) %>%
+  ggplot(aes(x=Tc.Fib,fill=cnt, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.5) + #scale_fill_manual(values = c(c(color.s2cnt)), guide=guide_legend(reverse=F)) +
+  #facet_grid(stage ~.) +
+  theme_classic()  + labs(title = "")
+
+p.s2
+```
+
+
+```{r fig.width=9, fig.height=6.5}
+
+p.s2 <- as.data.frame(all.anchors@meta.data) %>%
+  ggplot(aes(x=Tc.Fib,fill=cnt, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.5) + #scale_fill_manual(values = c(c(color.s2cnt)), guide=guide_legend(reverse=F)) +
+  facet_grid(cnt ~.) +
+  theme_classic()  + labs(title = "")
+
+p.s2
+```
+
+
+
+```{r fig.width=9, fig.height=4.5}
+
+p.s2 <- as.data.frame(all.anchors@meta.data) %>%
+  ggplot(aes(x=Tc.Fib,fill=stage, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.5) + #scale_fill_manual(values = c(c(color.s2cnt)), guide=guide_legend(reverse=F)) +
+  #facet_grid(stage ~.) +
+  theme_classic()  + labs(title = "")
+
+p.s2
+```
+
+
+### ref.mapping          
+
+in a separated script using Anno1/2                           
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,612 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+--- 
+
+# GSE172261                 
+
+Colon Stoma single-cell dataset                   
+
+https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.3001532                
+https://singlecell.broadinstitute.org/single_cell/study/SCP1711/mouse-colon-stroma-inflammation                
+https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE172261                        
+
+
+test, 202209        
+
+
+##### load dependancies               
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("F:/Rstudio_analysis/analysis.10x.r")
+```
+
+
+## load dataset                      
+
+processed data/metadata from SC1711                    
+
+```{r}
+GEX <- Read10X(data.dir = "../raw/processed/")
+
+meta.info <- read.table("../raw/metaData.txt", sep = "\t", quote = "")
+colnames(meta.info) <- meta.info[1,]
+meta.info <- meta.info[3:nrow(meta.info),]
+rownames(meta.info) <- meta.info$NAME
+
+cluster.info <- read.table("../raw/clusterfile.txt") 
+colnames(cluster.info) <- cluster.info[1,]
+cluster.info <- cluster.info[3:nrow(cluster.info),]
+rownames(cluster.info) <- cluster.info$NAME
+```
+
+
+
+### check datasets   
+```{r message=FALSE, warning=FALSE}
+dim(GEX)
+GEX[1:6,1:6]
+```
+
+```{r paged.print=FALSE}
+dim(meta.info)
+head(meta.info)
+```
+
+
+```{r paged.print=FALSE}
+data.frame(table(meta.info$biosample_id))
+#data.frame(table(meta.info$disease))
+#data.frame(table(meta.info$disease__ontology_label))
+#data.frame(table(meta.info$organ))
+#data.frame(table(meta.info$library_preparation_protocol))
+data.frame(table(meta.info$sex))
+data.frame(table(meta.info$cell_type))
+data.frame(table(meta.info$cell_type__Stroma_atlas))
+```
+
+
+
+```{r paged.print=FALSE}
+dim(cluster.info)
+head(cluster.info)
+```
+
+
+## local analysis                    
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur <- CreateSeuratObject(counts = GEX,
+                               min.cells = 3,
+                               min.features = 200,
+                               project = "GSE172261")
+GEX.seur
+```
+
+### filtering    
+
+#### MT genes   
+```{r}
+grep("^mt-",rownames(GEX),value = T)
+```
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+add useful metadata                         
+```{r}
+GEX.seur@meta.data[,c("biosample_id",
+                      "sex",
+                      "cell_type__stroma_atlas",
+                      "cell_type__Fibroblast_atlas",
+                      "cell_type__Endothelium_atlas",
+                      "Colon_site",
+                      "Treatment")] <- meta.info[rownames(GEX.seur@meta.data),
+                                        c("biosample_id",
+                                          "sex",
+                                          "cell_type__Stroma_atlas",
+                                          "cell_type__Fibroblast_atlas",
+                                          "cell_type__Endothelium_atlas",
+                                          "Colon_site",
+                                          "Treatment")]
+```
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+
+```{r}
+GEX.seur$batch <- factor(paste0(as.character(GEX.seur$Colon_site),
+                                ".",
+                                as.character(GEX.seur$Treatment)),
+                         levels = c("Distal_colon.H2O",
+                                    "Proximal_colon.H2O",
+                                    "Distal_colon.DSS",
+                                    "Proximal_colon.DSS"))
+```
+
+```{r paged.print=FALSE}
+data.frame(table(GEX.seur$Colon_site))
+data.frame(table(GEX.seur$Treatment))
+```
+
+
+```{r paged.print=FALSE}
+data.frame(table(GEX.seur$biosample_id))
+```
+
+```{r paged.print=FALSE}
+data.frame(table(GEX.seur$cell_type__stroma_atlas))
+```
+
+```{r paged.print=FALSE}
+data.frame(table(GEX.seur$cell_type__Endothelium_atlas))
+```
+
+```{r paged.print=FALSE}
+data.frame(table(GEX.seur$cell_type__Fibroblast_atlas))
+```
+
+
+
+```{r}
+MT_gene <- grep("^mt-",rownames(GEX),value = T)
+MT_filt <- MT_gene %in% rownames(GEX.seur@assays[['RNA']]@counts)
+GEX.seur[["percent.mt"]] <- PercentageFeatureSet(GEX.seur, features = MT_gene[MT_filt])
+
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt"), ncol = 3, pt.size = 0.01)
+```
+
+```{r}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt"), ncol = 3, pt.size = 0)
+```
+
+```{r fig.width=10,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plota + plotb
+```
+
+
+```{r}
+Ribo_gene <- grep("^Rpl|^Rps",rownames(GEX.seur),value = T)
+
+GEX.seur[["percent.rb"]] <- PercentageFeatureSet(GEX.seur, features =Ribo_gene)
+```
+
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+```{r}
+GEX.seur.raw <- GEX.seur
+GEX.seur.raw
+```
+
+
+```{r message=FALSE, warning=FALSE,fig.width=12,fig.height=5}
+GEX.seur.raw <- FindVariableFeatures(GEX.seur.raw, selection.method = "vst", nfeatures = 1500)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur.raw), 10)
+top20 <- head(VariableFeatures(GEX.seur.raw), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur.raw)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur.raw), 100)
+```
+
+### direct clustering                            
+
+#### PCA       
+
+```{r}
+# exclude MT genes  and more 
+
+
+DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Lars2|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AW|^BC|^Gm|^CR|^Hist|Rik$",
+            rownames(GEX.seur.raw),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+GEX.seur.raw <- RunPCA(GEX.seur.raw, features = setdiff(VariableFeatures(object = GEX.seur.raw),
+                                                c(MT_gene,
+                                                  DIG, 
+                                                  CC_gene) ))
+```
+
+
+```{r}
+length(setdiff(VariableFeatures(object = GEX.seur.raw),
+                                                c(MT_gene,DIG, CC_gene) ))
+head(setdiff(VariableFeatures(object = GEX.seur.raw),
+                                                c(MT_gene,DIG, CC_gene) ),300)
+```
+
+
+```{r fig.width=10.8,fig.height=4.5}
+DimPlot(GEX.seur.raw, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur.raw, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+```{r fig.width=10.8,fig.height=6.5}
+DimPlot(GEX.seur.raw, reduction = "pca",dims = 1:2, group.by = "batch",split.by = "batch") +
+  DimPlot(GEX.seur.raw, reduction = "pca",dims = 3:4, group.by = "batch",split.by = "batch")
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=15}
+DimHeatmap(GEX.seur.raw, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur.raw,ndims = 50)
+```
+
+```{r}
+PCs <- 1:30
+GEX.seur.raw <- FindNeighbors(GEX.seur.raw, dims = PCs, k.param =30)
+GEX.seur.raw <- FindClusters(GEX.seur.raw, method = 'igraph' ,resolution = 1.5)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+GEX.seur.raw <- RunTSNE(GEX.seur.raw, dims=PCs, complexity=100)
+GEX.seur.raw <- RunUMAP(GEX.seur.raw, dims=PCs, n.neighbors = 30)
+```
+
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(GEX.seur.raw, reduction = "tsne", label = T) + 
+  DimPlot(GEX.seur.raw, reduction = "umap", label = T)
+```
+
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(GEX.seur.raw, reduction = "tsne", label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas") + 
+  DimPlot(GEX.seur.raw, reduction = "umap",label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas")
+```
+
+
+maybe it's already processed (normalized and corrected 'SCT' assay saved matrix ?)
+
+
+
+```{r fig.width=15,fig.height=8.5}
+  DimPlot(GEX.seur.raw, reduction = "umap", group.by = "cell_type__stroma_atlas",split.by = "batch") +
+  DimPlot(GEX.seur.raw, reduction = "umap", group.by = "batch",split.by = "batch")
+```
+
+```{r fig.width=16,fig.height=4.5}
+FeaturePlot(GEX.seur.raw, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt"), ncol=3)
+```
+
+```{r}
+cluster.info[1:5,]
+```
+
+```{r}
+UMAPol <- data.frame(UMAPol_1=cluster.info$X,
+                     UMAPol_2=cluster.info$Y)
+rownames(UMAPol) <- cluster.info$NAME
+
+UMAPol$UMAPol_1 <- as.numeric(UMAPol$UMAPol_1)
+UMAPol$UMAPol_2 <- as.numeric(UMAPol$UMAPol_2)
+
+
+GEX.seur.raw@reductions[['UMAPol']] <- CreateDimReducObject(
+  embeddings = as.matrix(UMAPol),
+  assay = 'RNA',
+  key = "UMAPol_"
+)
+
+```
+
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(GEX.seur.raw, reduction = "UMAPol", label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas") + 
+  DimPlot(GEX.seur.raw, reduction = "umap", label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas")
+```
+
+```{r}
+#saveRDS(GEX.seur.raw,"GSE172261.no_correction.seur.rds")
+```
+
+
+## repeat code                
+
+```{r}
+GEX.seur <- GEX.seur.raw
+```
+
+
+```{r fig.height=6, fig.width=8}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 2, pt.size = 0, group.by = "biosample_id")
+```
+
+
+### correction                 
+
+```{r}
+#GEX.seur$biosample_id <- factor(GEX.seur$biosample_id)
+head(GEX.seur$biosample_id)
+```
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+```{r}
+table(GEX.seur$orig.ident)
+```
+
+```{r}
+head(GEX.seur$batch)
+```
+
+```{r}
+batches <- levels(GEX.seur$batch)
+batches
+```
+
+```{r}
+batchcor.seu.list <- list()
+
+for(ttt in batches){
+  ttt.seu <- subset(GEX.seur, subset=batch == ttt)
+  Idents(ttt.seu) <- "orig.dent"
+  ttt.seu <- SCTransform(ttt.seu,  variable.features.n = 2000, vst.flavor="v2")
+  batchcor.seu.list[[ttt]] <- ttt.seu
+}
+```
+
+
+```{r}
+all.batch.merged <- merge(batchcor.seu.list[[1]], batchcor.seu.list[2:length(batchcor.seu.list)], merge.data = T)
+all.batch.merged
+```
+
+```{r}
+all.batch.merged$batch <- factor(as.character(all.batch.merged$batch),
+                                 levels = batches)
+head(all.batch.merged$batch)
+```
+
+```{r}
+Idents(all.batch.merged) <- "batch"
+all.batch.merged@assays[['SCT']]@SCTModel.list
+```
+
+
+```{r}
+head(all.batch.merged@active.ident)
+```
+
+
+
+```{r}
+VariableFeatures(all.batch.merged) <- SelectIntegrationFeatures(object.list = batchcor.seu.list, nfeatures = 3000)
+```
+
+
+```{r}
+#reference.list <- SplitObject(GEX.seur)
+#rm(reference.list)
+```
+
+
+```{r}
+#reference.list
+```
+
+```{r}
+intFeats <- SelectIntegrationFeatures(batchcor.seu.list)
+head(intFeats,300)
+```
+
+
+```{r}
+all.anchors <- FindIntegrationAnchors(object.list = batchcor.seu.list,
+                                      dims = 1:50,
+                                      anchor.features = intFeats)
+```
+
+```{r}
+all.anchors <- IntegrateData(anchorset = all.anchors, dims = 1:50)
+```
+
+
+### clustering                 
+
+
+```{r}
+all.anchors <- ScaleData(object = all.anchors, verbose = TRUE, vars.to.regress = c("percent.mt", "percent.rb","nCount_RNA","batch"))
+```
+
+```{r}
+all.anchors <- RunPCA(all.anchors, do.print = TRUE,
+                      features = all.anchors@assays$integrated@var.features,
+                      seed.use = 123,
+                      npcs = 100,
+                      ndims.print = 6,
+                      verbose = T)
+```
+
+
+```{r}
+ElbowPlot(all.anchors,ndims = 100)
+```
+
+```{r}
+ElbowPlot(all.anchors,ndims = 50)
+```
+
+
+```{r}
+all.anchors <- FindNeighbors(all.anchors, k.param = 200, dims = 1:60, compute.SNN = T, reduction = 'pca', verbose = T)
+```
+
+
+
+```{r}
+all.anchors <- FindClusters(all.anchors, dims.use = 1:60, algorithm = 1, save.SNN = T, resolution = 1, reduction= 'pca', verbose = T)
+```
+
+
+```{r}
+all.anchors <- RunUMAP(object = all.anchors, assay = "integrated", seed.use = 123, dims = 1:60)
+```
+
+
+```{r}
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap')
+```
+
+
+#### add UMAP            
+
+```{r}
+all.anchors@reductions[['UMAPol']] <- CreateDimReducObject(
+  embeddings = as.matrix(UMAPol),
+  assay = 'RNA',
+  key = "UMAPol_"
+)
+```
+
+
+
+```{r fig.height=6, fig.width=8}
+VlnPlot(all.anchors, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 2, pt.size = 0, group.by = "biosample_id")
+```
+
+
+```{r fig.width=10.8,fig.height=4.5}
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap') + 
+  DimPlot(all.anchors, reduction = "umap",label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas")
+```
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(all.anchors, reduction = "UMAPol", label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas") + 
+  DimPlot(all.anchors, reduction = "umap", label = T, label.size = 2.8, repel = T, group.by = "cell_type__stroma_atlas")
+```
+
+```{r fig.width=15,fig.height=8.5}
+DimPlot(all.anchors, reduction = "umap", group.by = "cell_type__stroma_atlas",split.by = "batch") +
+DimPlot(all.anchors, reduction = "umap", group.by = "batch",split.by = "batch")
+```
+
+
+```{r}
+markers.paper <- c("Pdpn","Cd81","Pcolce2","C3",
+                   "Cd34","Cd55","Grem1","Agt",
+                   "Lpl","Procr","Acta2","Adamdec1",
+                   "Plvap","Ano1","Kit","Ptn",
+                   "Cnn1","Mylk","Rgs5","Lyve1",
+                   "Cd52","Plp1","Sox10","Epcam")
+```
+
+
+```{r}
+DefaultAssay(all.anchors) <- "SCT"
+```
+
+```{r}
+all.anchors
+```
+
+
+```{r}
+DotPlot(all.anchors, features = markers.paper,
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle =70, hjust = 1))
+```
+
+```{r fig.width=7.5, fig.height=5}
+DotPlot(all.anchors, features = markers.paper, group.by = "cell_type__stroma_atlas",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle =70, hjust = 1))+ scale_y_discrete(limits=rev)
+```
+
+```{r fig.width=7.5, fig.height=5}
+markers.stroma <- c("Pecam1","Kdr","Plvap","Col1a1",
+                    "Col3a1","Fn1","Dcn","Loxl1",
+                    "Loxl2","Mmp2","Sox6",
+                    "Plp1","Fabp7",
+                    "Sox10","Gfap","S100b","Etv1",
+                    "Kit","Ano1","Lyve1","Prox1",
+                    "Pdgfra","Pdgfrb","Smoc2","Rgs5",
+                    "Acta2","Cnn1","Mylk")
+
+
+DotPlot(all.anchors, features = markers.stroma, group.by = "cell_type__stroma_atlas",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle =70, hjust = 1))+ scale_y_discrete(limits=rev)
+```
+
+
+```{r}
+#saveRDS(all.anchors,"./GSE172261.sct.seur.rds")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

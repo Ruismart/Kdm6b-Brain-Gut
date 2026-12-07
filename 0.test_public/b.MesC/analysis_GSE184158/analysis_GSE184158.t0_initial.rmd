@@ -1,0 +1,790 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# test GSE184158           
+       
+         
+public datasets from McCarthy N, Shivdasani RA et al. DevCell. 2023        
+https://www.sciencedirect.com/science/article/pii/S1534580723000709           
+https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184158           
+        
+
+
+```{r message=FALSE, warning=FALSE}
+source("/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+
+## load datasets         
+
+sample matrices already downloaded from NCBI GEO             
+
+
+```{r paged.print=FALSE}
+# sample info
+sample.info <- read.table("../sample_info.tsv", sep = "\t")
+sample.info
+```
+
+```{r}
+sample.names <- sample.info$V3    # locally renamed 
+sample.names
+```
+
+
+
+```{r}
+## load filtered feature barcode matrix
+# as list
+
+obj.list <- list()
+
+for(nn in sample.names){
+  obj.list[[nn]] <- Read10X(data.dir = paste0("../GSE184158_RAW/",nn,"/filtered_feature_bc_matrix/"))
+}
+
+lapply(obj.list, dim)
+```
+
+
+```{r}
+## create seurat object
+# store into (/replace) the same list variable
+
+obj.list <- lapply(sample.names,function(nn){
+  obj.list[[nn]] <- CreateSeuratObject(counts = obj.list[[nn]],
+                                       min.cells = 3,
+                                       min.features = 200,
+                                       project = nn)
+})
+names(obj.list) <- sample.names
+
+obj.list
+```
+
+
+### check QC              
+
+
+```{r}
+# mitochondrial genes
+grep("^mt-",rownames(obj.list$P01.MesC.rep1), value = T)
+# ribosomal genes
+grep("^Rps|^Rpl",rownames(obj.list$P01.MesC.rep1), value = T)
+```
+
+
+```{r}
+sample.names
+```
+
+
+```{r}
+qc.list <- list()
+
+
+for(nn in sample.names){
+  
+  MT_gene <- grep("^mt-",rownames(obj.list[[nn]]), value = T)
+  obj.list[[nn]]@meta.data[,'percent.mt'] <- PercentageFeatureSet(obj.list[[nn]], features = MT_gene)
+  
+  RP_gene <- grep("^Rps|^Rpl",rownames(obj.list[[nn]]), value = T)
+  obj.list[[nn]]@meta.data[,'percent.rb'] <- PercentageFeatureSet(obj.list[[nn]], features = RP_gene)
+  
+  qc.list[[nn]] <- VlnPlot(obj.list[[nn]], features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+  
+}
+
+#qc.list
+```
+
+
+```{r fig.width=20, fig.height=18}
+cowplot::plot_grid(
+  plotlist = qc.list,
+  ncol = 3
+)
+```
+
+
+### merge obj         
+
+
+```{r}
+# to make it quick, here would pass steps of detailed data exploration, just apply parameters from the papar
+#
+#               nFeature:   1,000 - 4,000
+#               nCount:   2,500 - 15,000
+#               percent.mt    < 10
+#
+#        visually, those cutoffs might fit most of the datasets(not pure mesenchymal yet), but some not, but here would ignore it
+
+# as fig.s2E,  merge  P01/02/04/05/09/14   Whole Mesenchymal / Pdgfra+,  [1:13] of total 15 datasets
+obj.merge <- obj.list[1:13]
+
+
+obj.merge <- lapply(obj.merge, function(x){
+  subset(x, subset= nFeature_RNA > 1000 & nFeature_RNA < 4000 & 
+                    nCount_RNA > 2500 & nCount_RNA < 15000 &
+                    percent.mt < 10)
+})
+
+obj.merge
+```
+
+
+```{r}
+# as one merged obj
+obj.merge <- merge(obj.merge[[1]],
+                   obj.merge[2:13],
+                   merge.data=T)
+obj.merge
+```
+
+
+```{r paged.print=FALSE}
+# check the stat of cellnum
+data.frame(sample=table(obj.merge$orig.ident))
+```
+
+
+
+### meta.data          
+
+#### test        
+
+```{r}
+head(obj.merge$orig.ident)
+```
+
+```{r}
+# separate sample info into a few fields
+unlist(sapply( head(obj.merge$orig.ident), function(x){strsplit(x, split=".",fix=T)[[1]][1]}))
+unlist(sapply( head(obj.merge$orig.ident), function(x){strsplit(x, split=".",fix=T)[[1]][2]}))
+unlist(sapply( head(obj.merge$orig.ident), function(x){strsplit(x, split=".",fix=T)[[1]][3]}))
+```
+
+
+#### arrange        
+
+```{r}
+# orig.ident: renamed sample info
+# add stage:orig:rep:cnt
+#      P01:MesC:rep1:P01.MesC
+
+obj.merge$stage <- unlist(sapply(obj.merge$orig.ident, function(x){strsplit(x, split=".",fix=T)[[1]][1]}))
+obj.merge$orig <- unlist(sapply(obj.merge$orig.ident, function(x){strsplit(x, split=".",fix=T)[[1]][2]}))
+obj.merge$rep <- unlist(sapply(obj.merge$orig.ident, function(x){strsplit(x, split=".",fix=T)[[1]][3]}))
+
+obj.merge$cnt <- paste0(obj.merge$stage,".",obj.merge$orig)
+```
+
+
+```{r paged.print=FALSE}
+head(obj.merge@meta.data)
+```
+
+
+## raw analysis          
+
+
+```{r}
+GEX.seur <- obj.merge
+GEX.seur
+```
+
+```{r}
+rm(obj.merge,obj.list)
+gc()
+```
+
+
+```{r fig.width=9 ,fig.height=6}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), pt.size = 0, ncol = 2)
+```
+
+
+```{r fig.width=5.6, fig.height=3.5}
+data.frame(sample=table(GEX.seur$orig.ident)) %>%
+  ggplot(aes(x=sample.Var1, y=sample.Freq, color=sample.Var1)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  theme_classic(base_size = 15)+theme(legend.position = 'none') + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) +
+  labs(x="",y="Cell Number")
+```
+
+
+
+### markers and Clusters           
+
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+```
+
+```{r message=FALSE, warning=FALSE,fig.width=15,fig.height=6}
+GEX.seur <- FindVariableFeatures(GEX.seur, selection.method = "vst", nfeatures = 1500)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(GEX.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+several immune markers on the top          
+
+```{r}
+top20
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur), 300)
+```
+
+
+
+```{r}
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+
+#### PCA          
+
+from here, clustering/integration would use locally modified method for single cell analysis                 
+             
+              
+```{r}
+# exclude MT genes  
+#   add more
+MT_gene <- grep("^mt-",rownames(GEX.seur),value = T)
+
+DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^AY|^AA|^AW|^BC|^Gm|^Hist|Lars2|Rik$",
+            rownames(GEX.seur),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+VariableFeatures(GEX.seur) <- setdiff(VariableFeatures(object = GEX.seur),
+                                      c(MT_gene,DIG,CC_gene))
+
+GEX.seur <- RunPCA(GEX.seur, features = VariableFeatures(GEX.seur))
+
+```
+
+
+
+```{r}
+length(VariableFeatures(GEX.seur))
+head(VariableFeatures(GEX.seur), 300)
+```
+
+
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+```{r fig.width=10.8,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "cnt") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "cnt")
+```
+
+```{r fig.width=10,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "stage") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "stage")
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=18}
+DimHeatmap(GEX.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur,ndims = 50)
+```
+
+
+```{r}
+PCs <- 1:32
+GEX.seur <- FindNeighbors(GEX.seur, dims = PCs, k.param = 20)
+GEX.seur <- FindClusters(GEX.seur, method = 'igraph' ,resolution = 1.5)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+GEX.seur <- RunTSNE(GEX.seur, dims=PCs, complexity = 100)
+GEX.seur <- RunUMAP(GEX.seur, dims=PCs, n.neighbors = 20, seed.use = 124)
+```
+
+
+```{r fig.width=12.8,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T)
+```
+
+
+```{r fig.width=10,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = F, group.by = "stage") + 
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "stage")
+```
+
+```{r fig.width=10,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = F, group.by = "stage", cols = c("#F9766E","#F9766E","#7CAE00","#7CAE00","#00BFC4","#C77CFF")) + 
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "stage", cols = c("#F9766E","#F9766E","#7CAE00","#7CAE00","#00BFC4","#C77CFF"))
+```
+
+
+```{r fig.width=10.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = F, group.by = "orig") + 
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "orig")
+```
+
+
+
+
+#### check markers          
+
+
+```{r}
+# common markers: Ptprc/Cd3d/Cd19/Ighm/Sdc1/Itgae/Itgax/Epcam/Pecam1/Col1a1/Pdgfra/Acta
+
+check.m1 <- c("Ptprc","Cd3d","Cd4","Cd81",
+              "Trbc1",#"Trdc1",
+              "Ifng","Tbx21",
+              "Rorc","Gata3",
+              
+              "Cd19","Ighm",
+              "Sdc1","Itgae","Itgax",
+              "Sox10","Plp1","Gfap","Rxrg",
+              "Actl6b","Phox2b","Chat","Nos1",
+              "Epcam","Lgr5","Alpi","Muc2",
+              "Pecam1","Col1a1","Pdgfra","Acta2")
+
+# mesenchymal markers
+
+check.m2 <- c("Pdgfra","Cd81","Kcnn3","Kitl",
+              "Ptn","Gdf10","Prdm2","Gata6",
+              "Nrk","Cd34","Cd55","Col8a2",
+              "Piezo2","Grem1","Ccl19","C3",
+              "Il7","Ifit1","Ifit3","Stat1",
+              "Tnc","Adamdec1","Col15a1","Ereg",
+              "Col6a5","Cxcl16","Ccl11","Agt",
+              "Wnt4","Adgrl3","Lrrc15","Frem2",
+              "Tes","Grem2","Pitx1","Acta2",
+              "Actg2","Pcp4","Pdgfrb","Kcnk3",
+              "P2ry14","Notch3","Nrip2","Rcan2",
+              "Ednrb","Bmp5","Bmp7","Bmp3",
+              "Top2a","Mki67","Pcna","Lyve1",
+              "Reln","Fgl2","Cdh5","Pecam1",
+              "Ly6a","Kit","Tspan12","Lrig1",
+              "Krt19","Krt18","Krt8","Piezo1",
+              "Rspo1","Rspo2","Rspo3","Wt1",
+              "Myh11","Pdpn","Bmp2","Gli1", 
+              "Etv1","Ano1","Nog","Chl1",
+              "Chrdl1","Osr1","Hhip")
+
+```
+
+
+```{r fig.width=6.4, fig.height=8}
+pp.markers.m1 <- DotPlot(GEX.seur, features = check.m1, group.by = "seurat_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))#+ scale_y_discrete(limits=rev)
+
+
+pp.markers.m1 
+```
+
+
+```{r fig.width=15.5, fig.height=8}
+pp.markers.m2 <- DotPlot(GEX.seur, features = check.m2, group.by = "seurat_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))#+ scale_y_discrete(limits=rev)
+
+
+pp.markers.m2 
+```
+
+
+### sort_clusters             
+
+
+
+```{r}
+GEX.seur$sort_clusters <- factor(GEX.seur$seurat_clusters,
+                                 levels = c(# Immune
+                                            19,     # Bcell
+                                            20,38,       # Tcell, 38:cycling 
+                                            33,     # ILCs
+                                            47,48, 23,27,41,31,46,  # Myeloid
+                                            
+                                            # Epithelial
+                                            53,     
+                                            
+                                            # Neuroglia
+                                            52,     # MSC-mix like
+                                            44,     # Fib-mix like
+                                            51,     # Pecicyte-mix like
+                                            5,21,16,   # progeniter-like   21:cycling
+                                            11,     # Gfap+Glia
+                                            43,     # Rxrg+Glia
+                                            24,     # Neuron
+                                            
+                                            # Mesenchymal
+                                            18,1,8,15,  # MSC/PRAIC     18:cycling
+                                            6,7,13,32,25,   # F0/PRACF  25:cycling
+                                            2,3,39,12,  # F1/Trophocyte
+                                            26,     #  F2/FRC
+                                            0,          # F4/ CD81- Pgdfra lo
+                                            49,     # ?
+                                            40,     # Telocyte/ISEMF
+                                            
+                                            35,     # MF1/LPM
+                                            14,     # MF2/MM
+                                            28,     # MF2/MP-SMP
+                                            42,36,30,  # SMC/ MP-CMP+LMP
+                                            
+                                            
+                                            34,17,4,  # Pericyte   34:cycling
+                                            
+                                            
+                                            
+                                            9,50,45,    # LEC,45:cycling
+                                            10,29,      # BEC
+                                            22,  # ICC
+                                            
+                                            37       # Mesothelial
+                                            
+                                            
+
+                                            )
+                                 )
+```
+
+
+```{r}
+head(GEX.seur$sort_clusters)
+sort(levels(GEX.seur$sort_clusters))
+```
+
+
+```{r fig.width=6.8, fig.height=8}
+pp.markers.m1s <- DotPlot(GEX.seur, features = check.m1, group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev)
+
+
+pp.markers.m1s 
+```
+
+
+```{r fig.width=15.5, fig.height=8}
+pp.markers.m2s <- DotPlot(GEX.seur, features = check.m2, group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1)) + scale_y_discrete(limits=rev)
+
+
+pp.markers.m2s 
+```
+
+
+#### raw composition               
+
+
+
+
+```{r fig.width=9.5, fig.height=10.2}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(data.frame(newcluster=GEX.seur$sort_clusters,
+                 condition=GEX.seur$orig.ident)),
+                   main = "Cell Count",
+                  #gaps_col = c(5,8,11,14), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+pheatmap::pheatmap(100*t(rowRatio(t(table(data.frame(newcluster=GEX.seur$sort_clusters,
+                 condition=GEX.seur$orig.ident))))),
+                   main = "Cell Ratio(column)",
+                 #gaps_col = c(5,8,11,14), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol = 2)
+```
+
+
+#### preAnno1              
+
+
+```{r}
+## preAnno1
+GEX.seur$preAnno1 <- as.character(GEX.seur$seurat_clusters)
+
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(19,20,38,33,47,48,23,27,41,31,46)] <- "Immune"
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(53)] <- "EpC"   # Epithelial
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(52,44,51)] <- "Mix"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(5,21,16,11,43,24)] <- "Neuglia"  # Neuroglia
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(18,1,8,15)] <- "PRAIC"      #  MSC, also Pdgfra hi
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(6,7,13,32,25)] <- "PRACF"    #  F0,  here still keep 25, but seems like it's separated into F4/MF
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(2,3,39,12)] <- "TropC"       # Trophocyte
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(26)] <- "FRC"       # Ccl19+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(0)] <- "F4"     #  Cd81- Cd34+  Pdgfra lo, this part is really low in their data at early stages, and burst at P14
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(49)] <- "FibUn"    #  unknown fibroblast, like defective Telocyte, might be artifact, enriched in two Pdgfra+ samples
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(40)] <- "ISEMF"    #  Telocyte
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(35,14)] <- "MF"    #   LPM + MM
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(28,42,36,30)] <- "SMC"   #  MP- S/C/LMP 
+                                                                    #  28-SMP is so like 22-ICC, both Kit+ (ours is just like merge of them), as some others defined ICC1/2
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(34,17,4)] <- "Pericyte"   # seems like 34 separated from F0/PRACF, into two pericytes
+
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(9,50,45)] <- "LEC"
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(10,29)] <- "BEC" 
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(22)] <- "ICC" 
+GEX.seur$preAnno1[GEX.seur$preAnno1 %in% c(37)] <- "Meso"
+
+GEX.seur$preAnno1 <- factor(GEX.seur$preAnno1,
+                            levels = c("Immune","EpC","Mix","Neuglia",
+                                       "PRAIC","PRACF","TropC","FRC",
+                                       "F4","FibUn","ISEMF","MF",
+                                       "SMC","Pericyte","LEC","BEC",
+                                       "ICC","Meso"))
+
+```
+
+
+```{r fig.width=11.8,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "preAnno1")
+```
+
+
+```{r fig.width=15.5, fig.height=4.8}
+pp.markers.m2s1 <- DotPlot(GEX.seur, features = check.m2, group.by = "preAnno1",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1)) + scale_y_discrete(limits=rev)
+
+
+pp.markers.m2s1 
+```
+
+
+```{r fig.width=9.5, fig.height=5.2}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(data.frame(newcluster=GEX.seur$preAnno1,
+                 condition=GEX.seur$orig.ident)),
+                   main = "Cell Count",
+                  #gaps_col = c(5,8,11,14), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+pheatmap::pheatmap(100*t(rowRatio(t(table(data.frame(newcluster=GEX.seur$preAnno1,
+                 condition=GEX.seur$orig.ident))))),
+                   main = "Cell Ratio(column)",
+                 #gaps_col = c(5,8,11,14), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol = 2)
+```
+
+
+
+#### preAnno2              
+
+
+```{r}
+## preAnno2
+#  .0 is cycling
+GEX.seur$preAnno2 <- as.character(GEX.seur$seurat_clusters)
+
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(19)] <- "Bcell"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(38)] <- "Tcell.0"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(20)] <- "Tcell.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(33)] <- "ILCs"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(47,48,23,27,41,31,46)] <- "Myeloid"  # no need to distinguish them here: Monocyte/DCs/Macrophage/Neutrophil/Eosinophil ..
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(53)] <- "EpC"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(52)] <- "Mix.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(44)] <- "Mix.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(51)] <- "Mix.3"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(21)] <- "Neuglia.0"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(5)] <- "Neuglia.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(16)] <- "Neuglia.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(11)] <- "Glia.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(43)] <- "Glia.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(24)] <- "Neuron"
+
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(18)] <- "PRAIC.0"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(1)] <- "PRAIC.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(8)] <- "PRAIC.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(15)] <- "PRAIC.3"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(25)] <- "PRACF.0"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(6)] <- "PRACF.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(7)] <- "PRACF.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(13)] <- "PRACF.3"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(32)] <- "PRACF.4"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(2)] <- "TropC.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(3)] <- "TropC.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(39)] <- "TropC.3"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(12)] <- "TropC.4"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(26)] <- "FRC"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(0)] <- "F4"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(49)] <- "FibUn"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(40)] <- "ISEMF"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(35)] <- "LPM"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(14)] <- "MM"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(28)] <- "SMP"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(42)] <- "MP.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(36)] <- "MP.2"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(30)] <- "MP.3"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(34)] <- "Peri.0"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(17)] <- "Peri.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(4)] <- "Peri.2"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(45)] <- "LEC.0"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(9)] <- "LEC.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(50)] <- "LEC.2"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(10)] <- "BEC.1"
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(29)] <- "BEC.2"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(22)] <- "ICC"
+
+GEX.seur$preAnno2[GEX.seur$preAnno2 %in% c(37)] <- "Meso"
+
+GEX.seur$preAnno2 <- factor(GEX.seur$preAnno2,
+                            levels = c("Bcell","Tcell.0","Tcell.1",
+                                       "ILCs","Myeloid","EpC",
+                                       paste0("Mix.",1:3),
+                                       paste0("Neuglia.",0:2),
+                                       paste0("Glia.",1:2),"Neuron",
+                                       paste0("PRAIC.",0:3),
+                                       paste0("PRACF.",0:4),
+                                       paste0("TropC.",1:4),
+                                       "FRC","F4","FibUn","ISEMF",
+                                       "LPM","MM","SMP",
+                                       paste0("MP.",1:3),
+                                       paste0("Peri.",0:2),
+                                       paste0("LEC.",0:2),
+                                       paste0("BEC.",1:2),
+                                       "ICC","Meso"))
+
+```
+
+
+```{r fig.width=20.5,fig.height=7.8}
+DimPlot(GEX.seur, reduction = "umap", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno2")
+```
+
+
+```{r fig.width=7.8, fig.height=8.8}
+pp.markers.m1s2 <- DotPlot(GEX.seur, features = check.m1, group.by = "preAnno2",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev)
+
+
+pp.markers.m1s2 
+```
+
+
+```{r fig.width=16.5, fig.height=8.8}
+pp.markers.m2s2 <- DotPlot(GEX.seur, features = check.m2, group.by = "preAnno2",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1)) + scale_y_discrete(limits=rev)
+
+
+pp.markers.m2s2 
+```
+
+
+```{r fig.width=9.5, fig.height=8.2}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(data.frame(newcluster=GEX.seur$preAnno2,
+                 condition=GEX.seur$orig.ident)),
+                   main = "Cell Count",
+                  #gaps_col = c(5,8,11,14), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+pheatmap::pheatmap(100*t(rowRatio(t(table(data.frame(newcluster=GEX.seur$preAnno2,
+                 condition=GEX.seur$orig.ident))))),
+                   main = "Cell Ratio(column)",
+                 #gaps_col = c(5,8,11,14), 
+                 silent = T, legend = F,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol = 2)
+```
+
+
+
+
+```{r fig.width=20.5,fig.height=7.8}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "preAnno1") + DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno2")
+```
+
+
+
+```{r}
+#saveRDS(GEX.seur, "GSE184158.obj0.merge_pre.rds")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
