@@ -1,0 +1,22 @@
+GSE92332              
+Haber, Adam L et al. Nature.2017              
+A single-cell survey of the small intestinal epithelium              
+https://pubmed.ncbi.nlm.nih.gov/29144463/                     
+
+GSE112205
+Cheng, Chia-Wei et al. Cell.2019
+Ketone Body Signaling Mediates Intestinal Stem Cell Homeostasis and Adaptation to Diet
+https://pubmed.ncbi.nlm.nih.gov/31442404/
+
+GSE148524
+Mead, Benjamin E et al. Nat Biomed Eng. 2022
+Screening for modulators of the cellular composition of gut epithelia via organoid models of intestinal stem cell differentiation
+https://pubmed.ncbi.nlm.nih.gov/35314801/
+
+GSE277223
+Baghdadi, Meryem B et al. Science.2024
+PIEZO-dependent mechanosensing is essential for intestinal stem cell fate decision and maintenance.
+https://pubmed.ncbi.nlm.nih.gov/39607940/
+
+
+

@@ -1,0 +1,880 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+                 
+# GSE277223              
+                
+             
+WT/KO integrated              
+          
+               
+##### load dependancies               
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+``` 
+
+
+
+## load integrated obj                      
+
+
+```{r}
+GEX.seur <- readRDS("./GSE277223.int_temp.seur.rds")
+GEX.seur
+```
+
+
+```{r}
+GEX.seur$condition[1:5]
+```
+
+
+```{r}
+color.cnt <- scales::hue_pal()(2)[c(2,1)]
+color.cnt
+```
+
+
+```{r}
+#scales::show_col(color.cnt)
+```
+
+
+```{r fig.width=11, fig.height=4.5}
+DimPlot(GEX.seur, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno") +
+  DimPlot(GEX.seur, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+
+```{r fig.width=8.5, fig.height=4.5}
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "condition", split.by = "condition")
+```
+
+
+```{r}
+DefaultAssay(GEX.seur) <- "SCT"
+GEX.seur
+```
+
+
+```{r fig.width=13.5, fig.height=30}
+FeaturePlot(GEX.seur, features = c("Lgr5","Ascl2","Slc12a2",
+                                   "Axin2","Top2a","Mki67",
+                                   "Alpi","Reg3g","Muc2",
+                                   "Clca1","Defa17","Defa22",#"Tff3","Agr2",
+                                   "Chga","Tph1","Neurog3",
+                                   "Dclk1","Trpm5","Hes1",
+                                   "Notch1","Prox1","Atoh1",
+                                   "Ramp1","Ly6e","Piezo1"#,"Piezo2"
+                                   ), 
+            ncol = 3, 
+            cols = c("lightgrey","red"))
+```
+
+
+
+
+### re-clustering        
+
+
+```{r}
+DefaultAssay(GEX.seur) <- "integrated"
+GEX.seur
+```
+
+```{r}
+options(max.print = 5000000)
+```
+
+
+```{r}
+length(VariableFeatures(GEX.seur, assay = "integrated"))
+#VariableFeatures(GEX.seur, assay = "integrated")
+```
+
+
+
+```{r}
+ElbowPlot(GEX.seur, ndims = 100)
+```
+
+
+```{r}
+ElbowPlot(GEX.seur, ndims = 50)
+```
+
+
+
+```{r}
+PCsct <- 1:21
+
+GEX.seur <- FindNeighbors(GEX.seur, k.param = 12, dims = PCsct, compute.SNN = T, reduction = 'pca', verbose = T)
+GEX.seur <- FindClusters(GEX.seur, dims.use = PCsct, algorithm = 1, save.SNN =T, resolution = 2, reduction = 'pca', verbose = T)
+```
+
+
+```{r}
+#GEX.seur <- RunTSNE(object = GEX.seur, assay = "integrated", seed.use = 127, dims = PCsct, complexity=50)
+GEX.seur <- RunUMAP(object = GEX.seur, assay = "integrated", seed.use = 523, dims = PCsct, n.neighbors = 20, min.dist = 0.3)
+```
+
+
+```{r fig.width=11.5, fig.height=4.5}
+DimPlot(GEX.seur, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno") +
+  DimPlot(GEX.seur, label = T, label.size = 3.5, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+
+```{r fig.width=8.5, fig.height=4.5}
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "condition", split.by = "condition")
+```
+
+
+```{r}
+DefaultAssay(GEX.seur) <- "SCT"
+GEX.seur
+```
+
+
+### markers          
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells
+#Idents(GEX.seur) <- "sort_clusters"
+Idents(GEX.seur) <- "seurat_clusters"
+
+GEX.seur <- PrepSCTFindMarkers(GEX.seur, assay = "SCT")
+```
+
+
+```{r}
+#saveRDS(GEX.seur, "./GSE277223.int_temp.seur.rds")
+```
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+#GEX.markers.pre <- FindAllMarkers(GEX.seur, only.pos = TRUE, min.pct = 0.01,
+#                                  assay = "SCT",
+#                                  test.use = "MAST",
+#                                  logfc.threshold = 0.1)
+GEX.markers.pre <- read.table("GSE277223_integration.markers.SCT_clusters.202503.csv", header = TRUE, sep = ",")
+#GEX.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+                
+             
+```{r eval=FALSE, include=FALSE}
+write.table(GEX.markers.pre, 
+            "GSE277223_integration.markers.SCT_clusters.202503.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+
+### sort        
+
+
+
+```{r fig.width=13.5, fig.height=30}
+FeaturePlot(GEX.seur, features = c("Lgr5","Ascl2","Slc12a2",
+                                   "Axin2","Top2a","Mki67",
+                                   "Alpi","Reg3g","Muc2",
+                                   "Clca1","Defa17","Defa22",#"Tff3","Agr2",
+                                   "Chga","Tph1","Neurog3",
+                                   "Dclk1","Trpm5","Hes1",
+                                   "Notch1","Prox1","Atoh1",
+                                   "Ramp1","Ly6e","Piezo1"#,"Piezo2"
+                                   ), 
+            ncol = 3, 
+            cols = c("lightgrey","red"))
+```
+
+
+```{r}
+GEX.seur$sort_clusters <- factor(GEX.seur$seurat_clusters,
+                                 levels = c(7, 8, 14, 10,19, 2, 1,
+                                            
+                                            21, 30, 20, 6, 4,  32,
+                                            
+                                            24, 0, 15, 29, 5, 11, 27, 36, 18,
+                                            9, 16, 23, 3,
+                                            25, 38, 13, 31, 22,
+                                            
+                                            12, 17, 26, 39,
+                                            
+                                            34, 35,
+                                            
+                                            33, 37,    
+                                            
+                                            28
+                                            ))
+```
+
+
+
+```{r}
+GEX.markers.pre$cluster <- factor(as.character(GEX.markers.pre$cluster),
+                          levels = levels(GEX.seur$sort_clusters))
+
+
+markers.pre_t60 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.05 & gene %in% grep("Rps|Rpl|mt-|Hsp",gene,invert = T,value = T)) %>%
+                   top_n(n = 60, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t120 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.05 & gene %in% grep("Rps|Rpl|mt-|Hsp",gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r}
+ttt = 1067
+ttt/60
+ttt/64
+ttt/65
+```    
+
+```{r fig.height=11.4, fig.width=10, message=FALSE, warning=FALSE}
+
+pp.t60 <- list()
+
+for(i in 1:18){
+pp.t60[[i]] <- DotPlot(GEX.seur, features = rev(markers.pre_t60[(60*i-59):(60*i)]), group.by = "sort_clusters")  + coord_flip() + 
+           theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+}
+
+pp.t60
+```  
+
+
+```{r}
+#saveRDS(GEX.seur, "./GSE277223.int_temp.seur.rds")
+```
+
+
+```{r fig.width=13.5, fig.height=7.5}
+#
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), group.by = "sort_clusters", ncol = 2, pt.size = 0.01)
+#
+VlnPlot(subset(GEX.seur, subset = condition == "WT"), 
+        features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), group.by = "sort_clusters", ncol = 2, pt.size = 0.01)
+VlnPlot(subset(GEX.seur, subset = condition == "KO"), 
+        features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), group.by = "sort_clusters", ncol = 2, pt.size = 0.01)
+```
+
+
+```{r}
+# Goblet: Clca3 to Clca1
+mk.nature2017 <- list(epi=c("Epcam","Ptprc"),   # no T/B, a few CD45+ Tuft
+                      #TB=c("Cd3d","Cd3g","Cd19","Ighm"),
+                      Stem=c("Lgr5","Ascl2","Slc12a2","Axin2","Olfm4","Gkn3"),
+                      CC=c("Mki67","Cdk4","Mcm5","Mcm6","Pcna","Stmn1","Tubb5","Top2a"),
+                      Enterocyte=c("Alpi","Apoa1","Apoa4","Fabp1","Reg3g","Casp6","Tmigd1"),
+                      Enterocyte.pro=c("St3gal4","Gsdmc4","Ces2e","Gna11"),
+                      Goblet=c("Muc2","Clca1","Tff3","Agr2"),
+                      Paneth=c("Lyz1","Defa17","Defa22","Defa24","Ang4","Mptx2"),
+                      Enteroendocrine=c("Chga","Chgb","Tac1","Tph1","Neurog3","Neurod1"),
+                      Tuft=c("Dclk1","Trpm5","Gfi1b","Il25"),
+                      add=c("Bmi1","Hes1","Notch1","Prox1","Atoh1","Ramp1","Ly6e","Ly6a","Clu"))   # check some lineage/stem niche markers
+
+marker.check <- as.vector(unlist(mk.nature2017))
+marker.check <- marker.check[marker.check %in% rownames(GEX.seur)]
+```
+
+
+```{r fig.width=16, fig.height=8}
+DotPlot(GEX.seur, features = marker.check, group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev)
+```
+
+
+## newAnno              
+
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset= seurat_clusters != 39)
+GEX.seur
+```
+
+
+```{r}
+GEX.seur$newAnno <- as.character(GEX.seur$seurat_clusters)
+
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(7)] <- "Stem"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(8)] <- "fdStem"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(14,10,2)] <- "TA"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(19,1,21,30,20)] <- "EC.prog"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(6,4,32,24,0,15,29,5,11,27,36,18,9,16,23,3,25,38,13,31,22)] <- "EC"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(12)] <- "SCT.prog"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(17,26)] <- "Goblet"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(34,35)] <- "Paneth"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(33,37)] <- "EEC"
+GEX.seur$newAnno[GEX.seur$newAnno %in% c(28)] <- "Tuft"
+
+GEX.seur$newAnno <- factor(GEX.seur$newAnno,
+                           levels = c("Stem","fdStem","TA","EC.prog","EC",
+                                      "SCT.prog","Goblet","Paneth","EEC","Tuft"))
+```
+
+
+
+```{r fig.width=11,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(GEX.seur, reduction = "umap", label = F, label.size = 3.2, group.by = "condition", cols = scales::hue_pal()(2)[2:1]),  
+  
+DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "newAnno") ,
+
+rel_widths = c(4.5, 5),
+
+ncol = 2)
+```
+
+
+```{r fig.width=5.2,fig.height=4}
+sl_stat <- table(subset(GEX.seur,subset=condition=="WT")$newAnno)
+barplot(sl_stat,ylim = c(0,3500),
+        col = scales::hue_pal()(9),
+        main = "Integration-WT newAnno",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,c(levels(GEX.seur$newAnno)), las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+245,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+```{r fig.width=5.2,fig.height=4}
+sl_stat <- table(subset(GEX.seur,subset=condition=="KO")$newAnno)
+barplot(sl_stat,ylim = c(0,3500),
+        col = scales::hue_pal()(9),
+        main = "Integration-KO newAnno",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,c(levels(GEX.seur$newAnno)), las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+245,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+```{r fig.width=16, fig.height=6}
+DotPlot(GEX.seur, features = marker.check, group.by = "newAnno",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev)
+```
+
+
+```{r fig.width=16, fig.height=6}
+DotPlot(subset(GEX.seur, condition == "WT"), features = marker.check, group.by = "newAnno",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev) + labs(title = "WT only")
+
+DotPlot(subset(GEX.seur, condition == "KO"), features = marker.check, group.by = "newAnno",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev) + labs(title = "KO only")
+```
+
+
+```{r fig.width=13.5, fig.height=30}
+FeaturePlot(subset(GEX.seur, condition == "WT"), 
+            features = c("Lgr5","Ascl2","Slc12a2",
+                                   "Axin2","Top2a","Mki67",
+                                   "Alpi","Reg3g","Muc2",
+                                   "Clca1","Defa17","Defa22",#"Tff3","Agr2",
+                                   "Chga","Tph1","Neurog3",
+                                   "Dclk1","Trpm5","Hes1",
+                                   "Notch1","Prox1","Atoh1",
+                                   "Ramp1","Ly6e","Piezo1"#,"Piezo2"
+                                   ), 
+            ncol = 3,
+            cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=13.5, fig.height=30}
+FeaturePlot(subset(GEX.seur, condition == "KO"), 
+            features = c("Lgr5","Ascl2","Slc12a2",
+                                   "Axin2","Top2a","Mki67",
+                                   "Alpi","Reg3g","Muc2",
+                                   "Clca1","Defa17","Defa22",#"Tff3","Agr2",
+                                   "Chga","Tph1","Neurog3",
+                                   "Dclk1","Trpm5","Hes1",
+                                   "Notch1","Prox1","Atoh1",
+                                   "Ramp1","Ly6e","Piezo1"#,"Piezo2"
+                                   ), 
+            ncol = 3,
+            cols = c("lightgrey","red"))
+```
+
+
+
+```{r fig.width=12, fig.height=30}
+FeaturePlot(subset(GEX.seur, condition == "WT"), 
+            features = c("Notch1","Lgr5",
+                         "Mki67","Olfm4",
+                         "Axin2","Lyz1",
+                         "Fabp5","Alpi",
+                         "Tff3","Muc2",
+                         "Hes1","Atoh1"
+                                   ), 
+            ncol = 2,
+            cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=12, fig.height=30}
+FeaturePlot(subset(GEX.seur, condition == "KO"), 
+            features = c("Notch1","Lgr5",
+                         "Mki67","Olfm4",
+                         "Axin2","Lyz1",
+                         "Fabp5","Alpi",
+                         "Tff3","Muc2",
+                         "Hes1","Atoh1"
+                                   ), 
+            ncol = 2,
+            cols = c("lightgrey","red"))
+```
+
+
+
+```{r}
+GEX.seur
+```
+
+
+```{r}
+library(PLHT)
+```
+
+
+
+```{r}
+test1.seur <- plht.seur(seur.obj = GEX.seur,
+                     assay = "SCT",
+                     condition = "condition",
+                     stsp = "WT",
+                     stsp.type = "median",
+                     mat.coef.EpC = mat.coef.EpC,
+                     mat.coef.Fib = mat.coef.Fib
+                     )
+```
+
+
+
+```{r}
+traj.s1 <- test1.seur@meta.data
+
+as.data.frame(traj.s1) %>%
+  ggplot(aes(x=Tc.EpC,fill=condition, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.5) + scale_fill_manual(values = rev(c("#FAA29B","#52D4D7")), guide=guide_legend(reverse=F)) +
+  #facet_grid(stage ~.) +
+  theme_classic() + labs(title = "PLHT - SCT expression")
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(traj.s1) %>% filter(condition== "WT"))$Tc.EpC,
+            y=(as.data.frame(traj.s1) %>% filter(condition== "KO"))$Tc.EpC)
+```
+
+
+```{r}
+#saveRDS(GEX.seur,"./GSE277223.int_newAnno.seur.rds")
+```
+
+
+
+## test           
+
+
+```{r}
+grep("Notch|Piezo|Lgr|Wnt",rownames(GEX.seur),value = T)
+grep("Wnt",rownames(GEX.seur),value = T)
+grep("Bmp",rownames(GEX.seur),value = T)
+```
+
+
+```{r}
+pp.test <- list()
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Piezo1"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(1.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Lgr5"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(2.3),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Olfm4"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(5.8),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Axin2"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(2.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Lyz1"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(7.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Defa5"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(5.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Fabp5"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(6),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Alpi"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(4.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Tff3"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(7.6),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Muc2"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(6),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Hes1"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(3),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Atoh1"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(3),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Wnt3"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(2),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Mki67"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(3.3),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Notch1"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(2),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Notch2"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(1.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Notch3"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(1.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r fig.width= 3, fig.height=3.5}
+test.m <- "Notch4"
+
+pp.test[[test.m]] <- VlnPlot(GEX.seur, features = test.m, group.by = "condition", cols = color.cnt, pt.size = 0.25) &
+  geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("WT","KO")),
+                               label.y = c(1.5),
+                               size=2.5
+                               ) & NoLegend()
+
+pp.test[[test.m]]
+```
+
+
+```{r}
+length(pp.test)
+```
+
+
+```{r}
+names(pp.test)
+```
+
+
+```{r fig.width=16, fig.height=9}
+cowplot::plot_grid(
+  plotlist = pp.test[c(2,1,3:5,6,7,8,11,9,10,12:18)],
+  ncol = 6
+)
+```
+
+
+```{r}
+GEX.seur
+```
+
+
+```{r}
+GEX.seur@meta.data[,grep("snn",colnames(GEX.seur@meta.data), value = T)] <- NULL
+```
+
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+
+```{r}
+#saveRDS(GEX.seur, "./GSE277223.int_newAnno.seur.rds")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

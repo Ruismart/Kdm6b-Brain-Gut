@@ -1,0 +1,605 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# test GSE92332          
+              
+test the public data, 2021.10        
+
+
+```{r message=FALSE, warning=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+         
+        
+## load public dataset                 
+                 
+SI sc-Epthelium, Aviv Nature2017           
+      
+             
+atlas UMIcounts from GSE92332, log2TPM and metadata from            
+https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE92332                        
+https://portals.broadinstitute.org/single_cell/study/small-intestinal-epithelium                             
+           
+           
+### normalized                                       
+```{r}
+atlas.mat <- read.table("J:/projects_local/database/public/GSE92332_SI_scEpthelium_Nature2017/atlas_Log2Tpm_round2.txt", header = T)
+rownames(atlas.mat) <- atlas.mat$GENE
+atlas.mat <- atlas.mat[,2:ncol(atlas.mat)]
+```
+          
+
+```{r paged.print=FALSE}
+dim(atlas.mat)
+atlas.mat[1:6,1:6]
+```
+
+this is the whole gut dataset,                 
+total 7,216 cells from 6 mice, matching the description in paper             
+but only normalized, UMIcounts are from GSE92332                           
+
+
+
+```{r eval=FALSE, include=FALSE}
+atlas_link <- "J:/projects_local/database/public/GSE92332_SI_scEpthelium_Nature2017/atlas_link"
+atlas_list <- as.vector(unlist(read.table(paste0(atlas_link,"/","list_atlas"))))
+atlas_list
+```
+
+```{r eval=FALSE, include=FALSE}
+atlas_umi <- list()
+for(Mm in atlas_list){
+  atlas_umi[[Mm]] <- Read10X(data.dir = paste0(atlas_link,"/",Mm))
+}
+```
+
+```{r eval=FALSE, include=FALSE}
+lapply(atlas_umi, dim)
+```
+
+```{r eval=FALSE, include=FALSE}
+sum(unlist(lapply(atlas_umi, ncol))) # just 5,217 cells, not enough as 7,216 !!! try another merged umi file
+```
+         
+
+```{r eval=FALSE, include=FALSE}
+atlas_seur <- lapply(atlas_umi, function(x){
+   return(CreateAssayObject(counts = x))
+})
+names(atlas_seur) <- names(atlas_umi)
+```
+
+```{r eval=FALSE, include=FALSE}
+atlas_seur
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+rm(atlas_umi, atlas_seur)
+gc()
+```
+
+### umi counts          
+
+```{r}
+atlas_path <- "J:/projects_local/database/public/GSE92332_SI_scEpthelium_Nature2017"
+atlas.umi <- read.table(paste0(atlas_path,"/","GSE92332_atlas_UMIcounts.txt"),header = T)
+```
+
+
+```{r paged.print=FALSE}
+dim(atlas.umi)
+atlas.umi[1:5,1:5]
+```
+
+
+### colnames info          
+
+```{r}
+# process colnames info
+umi.sp <- unlist(lapply(colnames(atlas.umi), function(x) strsplit(x, "_")[[1]][1]))
+umi.barcode <- unlist(lapply(colnames(atlas.umi), function(x) strsplit(x, "_")[[1]][2]))
+umi.anno <- unlist(lapply(colnames(atlas.umi), function(x) strsplit(x, "_")[[1]][3]))
+```
+
+```{r}
+mat.sp <- unlist(lapply(colnames(atlas.mat), function(x) strsplit(x, "_")[[1]][2]))
+mat.barcode <- unlist(lapply(colnames(atlas.mat), function(x) strsplit(x, "_")[[1]][1]))
+```
+
+
+```{r}
+table(umi.sp)[paste0("B",1:10)] # this should be batch ?
+```
+
+```{r}
+table(mat.sp) # this should be mouse
+```
+
+```{r}
+sum(rownames(atlas.mat)==rownames(atlas.umi)) # features with the same order            
+sum(umi.barcode==mat.barcode) # barcode is ordered one by one in either normalized or umi matrix     
+```
+
+
+```{r paged.print=FALSE}
+length(umi.anno)
+length(table(umi.anno))
+table(umi.anno)  # 15 clusters, this is annotation in fig.1, actually metadata is ready, but still check their meta online  
+```
+
+
+### metadata           
+
+```{r}
+atlas_meta <- read.table(paste0(atlas_path,"/","atlas_metadata.txt"), header = T)
+atlas_meta <- atlas_meta[2:nrow(atlas_meta),]
+```
+
+
+```{r paged.print=FALSE}
+dim(atlas_meta)
+head(atlas_meta)
+```
+
+```{r}
+table(atlas_meta[atlas_meta$NAME %in% colnames(atlas.mat),]$Cluster)  # same annotations
+```
+
+### tsne coordinate          
+
+```{r}
+atlas_tsne <- read.table(paste0(atlas_path,"/","atlas_tSNE_PCA_update.txt"), header = T)
+atlas_tsne <- atlas_tsne[2:nrow(atlas_tsne),]
+```
+
+```{r paged.print=FALSE}
+dim(atlas_tsne)
+head(atlas_tsne)
+```
+
+## public atlas             
+
+### seur object            
+
+```{r}
+colnames(atlas.umi) <- colnames(atlas.mat)
+atlas.seur <- CreateSeuratObject(counts = atlas.umi, project = "public_atlas")
+#atlas.seur@assays[['RNA']]@data <- as.matrix(atlas.mat)
+```
+
+```{r}
+atlas.seur
+```
+
+```{r fig.width=4, fig.height=3.6}
+VlnPlot(atlas.seur, features = c("nFeature_RNA", "nCount_RNA"), ncol = 2, pt.size = 0.1)
+```
+they used nFeature > 800 as cutoff            
+
+
+```{r fig.width=4.5, fig.height=3.5}
+FeatureScatter(atlas.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+```
+
+the quality at that time was not as good as that now            
+
+### add metadata        
+mouse, batch, annotations             
+
+```{r paged.print=FALSE}
+head(atlas.seur@meta.data)
+```
+
+```{r}
+atlas.seur@meta.data$mouse <- mat.sp
+atlas.seur@meta.data$batch <- umi.sp
+atlas.seur@meta.data$anno <- umi.anno
+
+atlas.seur@meta.data$mouse <- factor(atlas.seur@meta.data$mouse)
+atlas.seur@meta.data$batch <- factor(atlas.seur@meta.data$batch, levels = paste0("B",1:10))
+atlas.seur@meta.data$anno <- factor(atlas.seur@meta.data$anno,
+                                    levels = names(table(atlas.seur@meta.data$anno)) ) # ordered as fig.1
+```
+
+```{r paged.print=FALSE}
+head(atlas.seur@meta.data)
+```
+
+```{r}
+table(atlas.seur@meta.data$anno)
+```
+
+### add tSNE            
+
+```{r}
+# local normalization
+atlas.seur <- NormalizeData(atlas.seur, 
+                            normalization.method = "LogNormalize", 
+                            scale.factor = 10000)
+
+atlas.seur <- FindVariableFeatures(atlas.seur, 
+                                   selection.method = "vst", 
+                                   nfeatures = 1500)
+```
+
+```{r fig.height=6, fig.width=12}
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(atlas.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(atlas.seur, pt.size = 0.5)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T, size = 2)
+plot1 + plot2
+```
+
+```{r}
+top20
+```
+
+
+```{r}
+atlas.seur <- ScaleData(atlas.seur, features = rownames(atlas.seur))
+atlas.seur <- RunPCA(atlas.seur, features = VariableFeatures(atlas.seur))
+```
+
+
+```{r fig.width=7.2, fig.height=3.2}
+DimPlot(atlas.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") + NoLegend() +
+  DimPlot(atlas.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+
+```{r}
+ElbowPlot(atlas.seur,ndims = 24)
+```
+
+```{r}
+PCs <- 1:15 # paper: 13
+atlas.seur <- FindNeighbors(atlas.seur, dims = PCs)
+atlas.seur <- FindClusters(atlas.seur, resolution = 0.8)
+```
+
+```{r}
+atlas.seur <- RunTSNE(atlas.seur, dims=PCs)
+atlas.seur <- RunUMAP(atlas.seur, dims=PCs)
+```
+
+```{r fig.width=8.5, fig.height=3.6}
+DimPlot(atlas.seur, reduction = "tsne", label = T) + 
+  DimPlot(atlas.seur, reduction = "umap", label = T)
+```
+
+```{r}
+# add online tsne
+tSNEol <- data.frame(tSNEol_1=atlas_tsne[,2],
+                     tSNEol_2=atlas_tsne[,3])
+rownames(tSNEol) <- atlas_tsne$NAME
+tSNEol$tSNEol_1 <- as.numeric(tSNEol$tSNEol_1)
+tSNEol$tSNEol_2 <- as.numeric(tSNEol$tSNEol_2)
+
+atlas.seur@reductions[['tSNEol']] <- CreateDimReducObject(
+  embeddings = as.matrix(tSNEol),
+  assay = 'RNA',
+  key = 'tSNEol_'
+)
+```
+
+```{r paged.print=FALSE}
+atlas.seur@reductions$tsne@cell.embeddings[1:4,]
+atlas.seur@reductions$tSNEol@cell.embeddings[1:4,]
+atlas_tsne[1:4,]
+```
+
+
+#### check clusters         
+
+```{r fig.width=10.8, fig.height=3.2}
+p_atlas.1a <- DimPlot(atlas.seur, reduction = "tsne", label = T) + NoLegend() 
+p_atlas.2a <- DimPlot(atlas.seur, reduction = "umap", label = T) + NoLegend()
+p_atlas.3a <- DimPlot(atlas.seur, reduction = "tSNEol", label = T)
+p_atlas.1a + p_atlas.2a + p_atlas.3a
+```
+
+```{r fig.width=12, fig.height=3.2}
+color.fig1 <- c("#75254D","#87A2D2","#CD85B5","#5579AD","#6C407F",
+                "#DE8B61","#626262","#8BC4AB","#C82428","#BCBCBC",
+                "#558F48","#F5D541","#88532B","#AFD1EF","#D37F2E")
+p_atlas.1 <- DimPlot(atlas.seur, reduction = "tsne", label = F, group.by = "anno", cols = color.fig1) + NoLegend() 
+p_atlas.2 <- DimPlot(atlas.seur, reduction = "umap", label = F, group.by = "anno", cols = color.fig1) + NoLegend()
+p_atlas.3 <- DimPlot(atlas.seur, reduction = "tSNEol", label = F, group.by = "anno", cols = color.fig1)
+p_atlas.1 + p_atlas.2 + p_atlas.3
+```
+
+#### stat       
+
+```{r}
+table(data.frame(atlas_online=atlas.seur$anno,
+                 atlas_local=atlas.seur$seurat_clusters))
+```
+
+by mouse ?
+
+```{r fig.width=5.8, fig.height=3.6}
+DimPlot(atlas.seur, group.by = "mouse", split.by = "mouse", ncol = 3)
+```
+```{r fig.width=8.2, fig.height=3.6}
+DimPlot(atlas.seur, group.by = "batch", split.by = "batch", ncol = 5)
+```
+
+```{r}
+table(data.frame(atlas_mouse=atlas.seur$mouse,
+                 atlas_local=atlas.seur$seurat_clusters))
+```
+
+
+```{r}
+table(data.frame(atlas_batch=atlas.seur$batch,
+                 atlas_local=atlas.seur$seurat_clusters))
+```
+
+
+how about using tSNEol clusters to label mouse and batch      
+
+```{r}
+#Idents(atlas.seur) <- ""
+#atlas.seur@reductions
+```
+
+
+```{r fig.width=5.8, fig.height=3.6}
+DimPlot(atlas.seur, group.by = "mouse", split.by = "mouse", reduction = "tSNEol", ncol = 3)
+```
+
+```{r fig.width=8.2, fig.height=3.6}
+DimPlot(atlas.seur, group.by = "batch", split.by = "batch", reduction = "tSNEol",  ncol = 5)
+```
+
+it's batch corrected data                       
+
+### atlas correction          
+             
+do batch correction for public atlas                  
+
+
+```{r}
+# using sva::ComBat
+#atlas.bc <- sva::ComBat(dat = atlas.seur@assays[['RNA']]@data, batch = atlas.seur$batch)
+atlas.bc <- sva::ComBat(dat = atlas.seur@assays[['RNA']]@data, batch = atlas.seur$mouse)
+```
+
+```{r paged.print=FALSE}
+dim(atlas.bc)
+atlas.bc[1:5,1:5]
+```
+
+```{r}
+atlas.seur_bc <- atlas.seur
+atlas.seur_bc@assays[['RNA']]@data <- atlas.bc
+```
+
+```{r}
+# re- normalization
+atlas.seur_bc <- FindVariableFeatures(atlas.seur_bc, 
+                                   selection.method = "vst", 
+                                   nfeatures = 700)
+```
+
+```{r fig.height=6, fig.width=12}
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20_bc <- head(VariableFeatures(atlas.seur_bc), 20)
+
+# plot variable features with and without labels
+plot1_bc <- VariableFeaturePlot(atlas.seur_bc, pt.size = 0.5)
+plot2_bc <- LabelPoints(plot = plot1_bc, points = top20_bc, repel = T, size = 2)
+plot1_bc + plot2_bc
+```
+
+```{r}
+top20_bc
+```
+
+#### clustering           
+
+```{r}
+atlas.seur_bc <- ScaleData(atlas.seur_bc, features = rownames(atlas.seur_bc))
+atlas.seur_bc <- RunPCA(atlas.seur_bc, features = VariableFeatures(atlas.seur_bc))
+```
+
+```{r fig.width=7.2, fig.height=3.2}
+DimPlot(atlas.seur_bc, reduction = "pca",dims = 1:2, group.by = "orig.ident") + NoLegend() +
+  DimPlot(atlas.seur_bc, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+```{r}
+ElbowPlot(atlas.seur_bc,ndims = 24)
+```
+
+```{r}
+PCs_bc <- 1:13 # paper: 13 
+#atlas.seur_bc <- FindNeighbors(atlas.seur_bc, dims = PCs_bc, k.param = 100)    # 'k'nn set to 100
+#atlas.seur_bc <- FindClusters(atlas.seur_bc, resolution = 2, method = "igraph")
+```
+
+```{r}
+#atlas.seur_bc <- RunTSNE(atlas.seur_bc, dims=PCs_bc, perplexity = 30, max_iter = 20000)  # set iterations 20k, extremely high
+#atlas.seur_bc <- RunUMAP(atlas.seur_bc, dims=PCs_bc, n.neighbors = 100)
+```
+
+```{r}
+#saveRDS(atlas.seur_bc ,"atlas2017.seur_bc.rds")
+atlas.seur_bc <- readRDS("atlas2017.seur_bc.rds")
+```
+
+```{r fig.width=9.6, fig.height=3.6}
+DimPlot(atlas.seur_bc, reduction = "tsne", label = T) + 
+  DimPlot(atlas.seur_bc, reduction = "umap", label = T)
+```
+
+
+#### check clusters         
+
+```{r fig.width=11.5, fig.height=3.2}
+p_atlas.1a_bc <- DimPlot(atlas.seur_bc , reduction = "tsne", label = T) + NoLegend() 
+p_atlas.2a_bc <- DimPlot(atlas.seur_bc , reduction = "umap", label = T) + NoLegend()
+p_atlas.3a_bc <- DimPlot(atlas.seur_bc, reduction = "tSNEol", label = T)
+p_atlas.1a_bc + p_atlas.2a_bc + p_atlas.3a_bc
+```
+
+```{r fig.width=12, fig.height=3.2}
+color.fig1 <- c("#75254D","#87A2D2","#CD85B5","#5579AD","#6C407F",
+                "#DE8B61","#626262","#8BC4AB","#C82428","#BCBCBC",
+                "#558F48","#F5D541","#88532B","#AFD1EF","#D37F2E")
+p_atlas.1_bc <- DimPlot(atlas.seur_bc, reduction = "tsne", label = F, group.by = "anno", cols = color.fig1) + NoLegend() 
+p_atlas.2_bc <- DimPlot(atlas.seur_bc, reduction = "umap", label = F, group.by = "anno", cols = color.fig1) + NoLegend()
+p_atlas.3_bc <- DimPlot(atlas.seur_bc, reduction = "tSNEol", label = F, group.by = "anno", cols = color.fig1)
+p_atlas.1_bc + p_atlas.2_bc + p_atlas.3_bc
+```
+
+```{r eval=FALSE, include=FALSE}
+#saveRDS(atlas.seur_bc ,"sc10x_epithelium.Aviv2017.public_atlas.rds")
+```
+
+
+#### stat               
+
+```{r}
+table(data.frame(atlas_online=atlas.seur_bc$anno,
+                 atlas_local=atlas.seur_bc$seurat_clusters))
+```
+
+by mouse ?
+
+```{r fig.width=5.8, fig.height=3.6}
+DimPlot(atlas.seur_bc, group.by = "mouse", split.by = "mouse", ncol = 3)
+```
+```{r fig.width=8.2, fig.height=3.6}
+DimPlot(atlas.seur_bc, group.by = "batch", split.by = "batch", ncol = 5)
+```
+
+```{r}
+table(data.frame(atlas_mouse=atlas.seur_bc$mouse,
+                 atlas_local=atlas.seur_bc$seurat_clusters))
+```
+
+
+```{r}
+table(data.frame(atlas_batch=atlas.seur_bc$batch,
+                 atlas_local=atlas.seur_bc$seurat_clusters))
+```
+
+
+how about using tSNEol clusters to label mouse and batch      
+
+```{r}
+#Idents(atlas.seur) <- ""
+#atlas.seur@reductions
+```
+
+
+```{r fig.width=5.8, fig.height=3.6}
+DimPlot(atlas.seur_bc, group.by = "mouse", split.by = "mouse", reduction = "tSNEol", ncol = 3)
+```
+
+```{r fig.width=8.2, fig.height=3.6}
+DimPlot(atlas.seur_bc, group.by = "batch", split.by = "batch", reduction = "tSNEol",  ncol = 5)
+```
+
+```{r paged.print=FALSE}
+#saveRDS(atlas.seur_bc, "atlas2017.seur_bc.rds")
+```
+
+#### check some markers         
+
+```{r fig.width=12, fig.height=3.2}
+#
+p_atlas.1_bc + p_atlas.2_bc + p_atlas.3_bc
+```
+
+```{r fig.width=7.2,fig.height=2.8}
+FeaturePlot(atlas.seur_bc, reduction = "tSNEol", features = c("nFeature_RNA","nCount_RNA"))
+```
+
+```{r}
+# Goblet: Clca3 to Clca1
+mk.nature2017 <- list(epi=c("Epcam"),
+                      Stem=c("Lgr5","Ascl2","Slc12a2","Axin2","Olfm4","Gkn3"),
+                      CC=c("Mki67","Cdk4","Mcm5","Mcm6","Pcna","Stmn1","Tubb5"),
+                      Enterocyte=c("Alpi","Apoa1","Apoa4","Fabp1","Reg3g","Casp6","Tmigd1","Apoa4"),
+                      Goblet=c("Muc2","Clca1","Tff3","Agr2","Ccl6","Ccl9","Ramp1","Tspan13"),
+                      Paneth=c("Lyz1","Defa17","Defa22","Defa24","Ang4","Mptx2"),
+                      Enteroendocrine=c("Chga","Chgb","Gfra3","Cck","Tac1","Tph1","Neurog3","Neurod1"),
+                      Tuft=c("Dclk1","Trpm5","Gfi1b","Il25"))
+```
+
+
+##### epithelium             
+```{r fig.height=2.5, fig.width=3}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$epi, reduction = "tSNEol")
+```
+
+##### Stem                        
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$Stem, ncol = 4, reduction = "tSNEol")
+```
+
+##### Cell cycle                                      
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$CC, ncol = 4, reduction = "tSNEol")
+```
+
+```{r}
+Seurat::cc.genes.updated.2019$s.genes
+```
+
+```{r}
+Seurat::cc.genes.updated.2019$g2m.genes
+```
+
+
+##### Enterocyte                        
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$Enterocyte, ncol = 4, reduction = "tSNEol")
+```
+               
+##### Goblet                        
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$Goblet, ncol = 4, reduction = "tSNEol")
+```               
+               
+##### Paneth                        
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$Paneth, ncol = 4, reduction = "tSNEol")
+```                
+               
+##### Enteroendocrine                        
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = mk.nature2017$Enteroendocrine, ncol = 4, reduction = "tSNEol")
+```               
+        
+##### Tuft                        
+```{r fig.height=5, fig.width=12}
+FeaturePlot(atlas.seur_bc, features = c(mk.nature2017$Tuft,"Ptprc"), ncol = 4, reduction = "tSNEol")
+``` 
+
+
+
+
+
+
+
+
+
+
+
+
+

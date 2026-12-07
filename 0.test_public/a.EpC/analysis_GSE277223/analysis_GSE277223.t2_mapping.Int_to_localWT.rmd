@@ -1,0 +1,403 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+
+# ref.mapping               
+
+
+WT/KO integration to local.WT       
+
+
+##### load dependancies               
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+
+## load processed obj            
+                 
+           
+```{r}
+int.seur <- readRDS("./GSE277223.int_temp.seur.rds")
+int.seur
+```
+           
+                 
+```{r}
+ref.seur <- readRDS("../../forGEO202409/single/final_obj/sc10xEpC.final.seur_obj.rds")
+ref.seur
+```
+
+```{r}
+ref.seur$stage[1:5]
+```
+
+```{r}
+ref.seur <- subset(ref.seur, subset = stage %in% c("P00","P07","P14","P21","P28"))
+ref.seur
+```
+
+
+```{r}
+int.seur$preAnno <- factor(as.character(int.seur$preAnno),
+                           levels = c("Stem","fdStem","TA",
+                                      "EC.prt","EC",
+                                      "Secrt.prt","Goblet","Paneth",
+                                      "EEC","Tuft"))
+```
+
+
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(ref.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "newAnno2") + labs(title = "local WT newAnno2"),  
+  
+DimPlot(int.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno") + labs(title = "Integration preAnno"),
+
+
+
+ncol = 2)
+```
+
+
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(ref.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "newAnno2") + labs(title = "local WT newAnno2"),  
+  
+DimPlot(int.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "seurat_clusters") + labs(title = "Integration clusters"),
+
+
+
+ncol = 2)
+```
+
+
+```{r fig.width=11,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(int.seur, reduction = "umap", label = F, label.size = 3.2, group.by = "condition", cols = scales::hue_pal()(2)[2:1]) + labs(title = "Integration conditions"),  
+  
+DimPlot(int.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "seurat_clusters") + labs(title = "Integration clusters"),
+
+rel_widths = c(4.5, 5),
+
+ncol = 2)
+```
+
+
+## mapping       
+
+
+```{r}
+ref.seur <- RunUMAP(ref.seur, umap.method = "uwot-learn",dims = 1:36, assay = "integrated", seed.use = 151)
+```
+
+
+### features           
+
+check overlapped features                    
+
+```{r}
+library(UpSetR)
+```
+
+```{r fig.width=8, fig.height=4.5}
+upset(fromList(list(features.int=VariableFeatures(int.seur,assay = "integrated"),
+                    features.ref=VariableFeatures(ref.seur,assay = "integrated"))),
+      order.by = 'freq', nsets = 6, point.size=3.5, line.size =1, text.scale = 2)
+  
+grid::grid.text("comparison of variable features",x = 0.76, y=0.95, gp=grid::gpar(fontsize=14))
+```
+
+
+```{r}
+# use this for mapping          
+features.ol <- intersect(VariableFeatures(int.seur,assay = "integrated"),
+                         VariableFeatures(ref.seur,assay = "integrated"))
+
+#features.ol <- grep("^AA",features.ol,value = T, invert = T)
+
+features.ol
+```
+
+
+### mapping          
+
+
+
+```{r}
+# range the parameters 
+anchors.ref <- FindTransferAnchors(
+  reference = ref.seur,
+  reference.assay = 'integrated',
+  #reference.assay = 'SCT',
+  query = int.seur,
+  query.assay = 'integrated',
+  #query.assay = 'SCT',
+  reference.reduction = 'pca',
+  features = features.ol,
+  normalization.method = 'LogNormalize',
+  #normalization.method = 'SCT',
+  reduction = 'pcaproject',
+  dims = 1:30,
+  k.anchor = 40,
+  k.filter = 120,
+  k.score = 60,
+  max.features = 1600,
+  nn.method = "annoy",
+  n.trees = 200,
+  eps = 0
+)
+```
+
+
+```{r}
+gc()
+```
+
+
+```{r}
+int.pred <- MapQuery(
+  anchorset = anchors.ref,
+  query = int.seur,
+  reference = ref.seur,
+  refdata = list(
+    Anno = 'newAnno2'
+  ),
+  reference.reduction = 'pca',
+  reduction.model = 'umap'
+)
+```
+
+
+```{r}
+int.pred
+```
+
+
+```{r}
+int.pred$predicted.Anno <- factor(as.character(int.pred$predicted.Anno),
+                                    levels = c("Stem","fdStem","TA",
+                                               "EC.prog","EC",
+                                               "SCT.prog","Goblet","Paneth","EEC","Tuft"))
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(ref.seur, reduction = "umap", label = T, label.size = 3.2, group.by = "newAnno2") + labs(title = "local WT"),
+
+DimPlot(int.pred, reduction = "ref.umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted"),
+
+ncol = 2)
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(int.pred, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno") + labs(title = "GSE277223 int preAnno"),
+
+DimPlot(int.pred, reduction = "umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted"),
+
+ncol = 2)
+```
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(int.pred, reduction = "umap", label = T, label.size = 3.2, group.by = "seurat_clusters") + labs(title = "GSE277223 int clusters"),
+
+DimPlot(int.pred, reduction = "umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted"),
+
+ncol = 2)
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(subset(int.pred, condition == "WT"), reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno") + labs(title = "GSE277223 int preAnno, WT only"),
+
+DimPlot(subset(int.pred, condition == "WT"), reduction = "umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted, WT only"),
+
+ncol = 2)
+```
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(subset(int.pred, condition == "WT"), reduction = "umap", label = T, label.size = 3.2, group.by = "seurat_clusters") + labs(title = "GSE277223 int clusters, WT only"),
+
+DimPlot(subset(int.pred, condition == "WT"), reduction = "umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted, WT only"),
+
+ncol = 2)
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(subset(int.pred, condition == "KO"), reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno") + labs(title = "GSE277223 int preAnno, KO only"),
+
+DimPlot(subset(int.pred, condition == "KO"), reduction = "umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted, KO only"),
+
+ncol = 2)
+```
+
+```{r fig.width=11.5,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(subset(int.pred, condition == "KO"), reduction = "umap", label = T, label.size = 3.2, group.by = "seurat_clusters") + labs(title = "GSE277223 int clusters, KO only"),
+
+DimPlot(subset(int.pred, condition == "KO"), reduction = "umap", label = T, label.size = 3.2, group.by = "predicted.Anno") + labs(title = "GSE277223 int predicted, KO only"),
+
+ncol = 2)
+```
+
+
+
+
+```{r paged.print=FALSE}
+table(prediction=int.pred$predicted.Anno,
+      clusters=int.pred$preAnno)
+```
+
+
+```{r fig.width=8, fig.height=4}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(prediction=int.pred$predicted.Anno,
+      clusters=int.pred$preAnno),
+                   main = "Cell Count", legend = F, silent = T,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+
+pheatmap::pheatmap(t(100*rowRatio(t(table(prediction=int.pred$predicted.Anno,
+      clusters=int.pred$preAnno)))),
+                   main = "Cell Ratio", legend = F, silent = T,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol=2)
+```
+
+
+```{r fig.width=12, fig.height=8}
+cowplot::plot_grid(
+pheatmap::pheatmap(table(prediction=int.pred$predicted.Anno,
+      clusters=int.pred$sort_clusters),
+                   main = "Cell Count", legend = F, silent = T,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f")$gtable,
+
+pheatmap::pheatmap(t(100*rowRatio(t(table(prediction=int.pred$predicted.Anno,
+      clusters=int.pred$sort_clusters)))),
+                   main = "Cell Ratio", legend = F, silent = T,
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f")$gtable,
+ncol=1)
+```
+
+
+```{r paged.print=FALSE, fig.width=6.5, fig.height=2.5}
+data.frame(cluster=int.pred$preAnno,
+           score=int.pred$predicted.Anno.score,
+           color = int.pred$preAnno) %>%
+  group_by(cluster) %>%
+  summarise(mean_prediction=round(mean(score),2) ) %>% 
+  #t() %>% 
+  #as.table() %>%
+  ggplot(mapping = aes(x=cluster,y=mean_prediction, fill = cluster))+  geom_col() + theme_bw() +
+  scale_fill_manual(values = scales::hue_pal()(10)) + NoLegend()
+```
+
+
+```{r fig.width=6.5, fig.height=3.5}
+VlnPlot(int.pred, group.by = "preAnno", features = "predicted.Anno.score", y.max = 1.1) + NoLegend()
+```
+
+
+```{r paged.print=FALSE, fig.width=12.5, fig.height=2.5}
+data.frame(cluster=int.pred$sort_clusters,
+           score=int.pred$predicted.Anno.score,
+           color = int.pred$sort_clusters) %>%
+  group_by(cluster) %>%
+  summarise(mean_prediction=round(mean(score),2) ) %>% 
+  #t() %>% 
+  #as.table() %>%
+  ggplot(mapping = aes(x=cluster,y=mean_prediction, fill = cluster))+  geom_col() + theme_bw() +
+  scale_fill_manual(values = scales::hue_pal()(40)) + NoLegend()
+```
+
+
+```{r fig.width=12.5, fig.height=3.5}
+VlnPlot(int.pred, group.by = "sort_clusters", features = "predicted.Anno.score", y.max = 1.1) + NoLegend()
+```
+
+
+
+
+```{r fig.width=13.5, fig.height=30}
+FeaturePlot(ref.seur, features = c("Lgr5","Ascl2","Slc12a2",
+                                   "Axin2","Top2a","Mki67",
+                                   "Alpi","Reg3g","Muc2",
+                                   "Clca1","Defa17","Defa22",#"Tff3","Agr2",
+                                   "Chga","Tph1","Neurog3",
+                                   "Dclk1","Trpm5","Hes1",
+                                   "Notch1","Prox1","Atoh1",
+                                   "Ramp1","Ly6e","Piezo1"#,"Piezo2"
+                                   ), 
+            ncol = 3,
+            cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=13.5, fig.height=30}
+FeaturePlot(WT.pred, features = c("Lgr5","Ascl2","Slc12a2",
+                                   "Axin2","Top2a","Mki67",
+                                   "Alpi","Reg3g","Muc2",
+                                   "Clca1","Defa17","Defa22",#"Tff3","Agr2",
+                                   "Chga","Tph1","Neurog3",
+                                   "Dclk1","Trpm5","Hes1",
+                                   "Notch1","Prox1","Atoh1",
+                                   "Ramp1","Ly6e","Piezo1"#,"Piezo2"
+                                   ), 
+            ncol = 3, reduction = "ref.umap",
+            cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=5.2,fig.height=4}
+sl_stat <- table(ref.seur$newAnno2)
+barplot(sl_stat,ylim = c(0,2800),
+        col = scales::hue_pal()(9),
+        main = "local.WT newAnno2",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,c(levels(ref.seur$newAnno2)), las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+245,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+```{r fig.width=5.2,fig.height=4}
+sl_stat <- table(WT.pred$predicted.Anno)
+barplot(sl_stat,ylim = c(0,3300),
+        col = scales::hue_pal()(9),
+        main = "GSE277223 WT prediction",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,c(levels(ref.seur$newAnno2)), las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+245,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+
+
+
+
+
+
+
+

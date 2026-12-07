@@ -1,0 +1,347 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# GSE277223        
+
+
+GSM8516684 WT       
+GSM8516685 KO        
+           
+using cellranger v7.0.0 to rerun raw fastq files       
+include introns false         
+        
+WT                
+called cells 14,180        
+mean reads per cell 78,351       
+(this is >3x of standard depth, so the lowUMI clusters might get a usual high counts)          
+         
+KO         
+called cells 14,806           
+mena reads per cell 71,538                   
+                           
+
+WT/KO initially processed individually and did preAnno        
+            
+next do integration to get properer comparison        
+         
+         
+##### load dependancies               
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load processed obj      
+
+
+```{r}
+merged.list <- list(WT=readRDS("./GSE277223.WT.preAnno.seur.rds"),
+                    KO=readRDS("./GSE277223.KO.preAnno.seur.rds"))
+merged.list
+```
+
+```{r fig.width=12,fig.height=4.5}
+cowplot::plot_grid(
+
+DimPlot(merged.list$WT, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno") + labs(title = "WT preAnno"),
+
+DimPlot(merged.list$KO, reduction = "umap", label = T, label.size = 3.2, group.by = "preAnno") + labs(title = "KO preAnno"),
+
+ncol = 2)
+```
+
+
+## integration              
+
+
+```{r}
+merged.list <- lapply(merged.list, function(x){
+  x@meta.data[,grep("snn|clusters|pANN|Doublet",colnames(x@meta.data))] <- NULL
+  x
+})
+
+
+lapply(merged.list, function(x){head(x@meta.data)})
+```
+
+
+### SCT           
+
+
+```{r}
+SCT.list <- merged.list
+
+SCT.list <- lapply(SCT.list, function(x){
+  Idents(x) <- "orig.ident"
+  x <- SCTransform(x, variable.features.n = 3000, vst.flavor = "v2",
+                   return.only.var.genes = FALSE)
+  x
+})
+```
+
+
+```{r}
+SCT.list
+```
+
+
+### features          
+
+```{r}
+feature.raw <- SelectIntegrationFeatures(object.list = SCT.list, nfeatures = 3000)
+head(feature.raw,300)
+```
+
+
+```{r}
+DIG <- grep("mt-|Sor$|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|Lars2|Jun|Fos|Egr1|RP23-|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AA|^AC|^AI|^AU|^AW|^BC|^D10|^D5|^Gm|^Hist|Rik$|-ps",
+            feature.raw,value = T)
+
+# sex-relaged genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+```
+
+```{r}
+DIG
+```
+
+```{r}
+CC_gene
+```
+
+```{r}
+options(max.print = 5000000)
+```
+
+
+```{r}
+features.filt <- setdiff(feature.raw, c(DIG,CC_gene,SRG))
+length(features.filt)
+head(features.filt,300)
+```
+
+
+```{r}
+gc()
+```
+
+```{r}
+length(feature.raw)
+length(features.filt)
+```
+
+
+### anchors                    
+            
+            
+```{r}
+all.anchors <- FindIntegrationAnchors(object.list = SCT.list,
+                                      dims = 1:50,
+                                      anchor.features = features.filt)
+```
+
+
+```{r}
+all.anchors
+```
+
+### Integration              
+
+```{r}
+all.anchors <- IntegrateData(anchorset = all.anchors, dims = 1:50)
+```
+
+
+```{r}
+all.anchors
+```
+
+```{r}
+all.anchors@assays$SCT@SCTModel.list
+```
+
+
+```{r}
+gc()
+```
+
+#### clustering               
+
+```{r}
+all.anchors <- ScaleData(object = all.anchors, verbose = TRUE, 
+                         vars.to.regress = c("percent.mt","nCount_RNA"))
+```
+
+
+```{r}
+gc()
+```
+
+
+```{r}
+length(all.anchors@assays$integrated@var.features)
+```
+
+```{r}
+head(all.anchors@meta.data)
+```
+
+
+```{r}
+all.anchors <- RunPCA(all.anchors, do.print = TRUE,
+                      features = all.anchors@assays$integrated@var.features,
+                      seed.use = 133,
+                      npcs = 100,
+                      #ndims.print = 1,
+                      verbose = T)
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=18}
+DimHeatmap(all.anchors, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+```{r}
+ElbowPlot(all.anchors, ndims = 100)
+```
+
+```{r}
+ElbowPlot(all.anchors, ndims = 50)
+```
+
+
+## Integrated                
+
+```{r}
+all.anchors
+```
+
+
+```{r}
+#DefaultAssay(all.anchors) <- "integrated"
+PCsct <- 1:35
+```
+
+
+```{r}
+all.anchors <- FindNeighbors(all.anchors, k.param = 20, dims = PCsct, compute.SNN = T, reduction = 'pca', verbose = T)
+all.anchors <- FindClusters(all.anchors, dims.use = PCsct, algorithm = 1, save.SNN =T, resolution =1.5, reduction = 'pca', verbose = T)
+```
+
+```{r}
+all.anchors <- RunTSNE(object = all.anchors, assay = "integrated", seed.use = 127, dims = PCsct, complexity=50)
+all.anchors <- RunUMAP(object = all.anchors, assay = "integrated", seed.use = 112, dims = PCsct, n.neighbors = 20, min.dist = 0.25)
+```
+
+
+```{r fig.width=11.5, fig.height=4.5}
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'tsne', group.by = "seurat_clusters") +
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters")
+```
+
+```{r}
+all.anchors$condition <- gsub("^GSE277223.","",as.character(all.anchors$orig.ident))
+
+all.anchors$condition <- factor(all.anchors$condition,
+                                levels = c("WT","KO"))
+```
+
+
+
+```{r fig.width=11, fig.height=4.5}
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters") +
+  DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "condition")
+```
+
+
+```{r fig.width=10.8, fig.height=4.5}
+DimPlot(all.anchors, label = T, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "preAnno") +
+  DimPlot(all.anchors, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "condition")
+```
+
+
+quick check
+
+
+```{r}
+library(PLHT)
+```
+
+
+```{r}
+DefaultAssay(all.anchors) <- "SCT"
+all.anchors
+```
+
+
+```{r}
+length(rownames(all.anchors))
+length(rownames(all.anchors@assays$RNA))
+length(rownames(all.anchors@assays$SCT))
+```
+
+
+```{r}
+length(rownames(all.anchors@assays$SCT))
+```
+
+
+
+
+```{r}
+test1.seur <- plht.seur(seur.obj = all.anchors,
+                     assay = "SCT",
+                     condition = "condition",
+                     stsp = "WT",
+                     stsp.type = "median",
+                     mat.coef.EpC = mat.coef.EpC,
+                     mat.coef.Fib = mat.coef.Fib
+                     )
+```
+
+
+
+```{r}
+traj.s1 <- test1.seur@meta.data
+
+as.data.frame(traj.s1) %>%
+  ggplot(aes(x=Tc.EpC,fill=condition, y = ..density..)) +
+  #geom_histogram(binwidth = 0.85, alpha=0.6) +
+  geom_density(alpha=0.5) + scale_fill_manual(values = rev(c("#FAA29B","#52D4D7")), guide=guide_legend(reverse=F)) +
+  #facet_grid(stage ~.) +
+  theme_classic() + labs(title = "PLHT - SCT expression")
+```
+
+```{r}
+wilcox.test(x=(as.data.frame(traj.s1) %>% filter(condition== "WT"))$Tc.EpC,
+            y=(as.data.frame(traj.s1) %>% filter(condition== "KO"))$Tc.EpC)
+```
+
+
+```{r fig.width=4.5, fig.height=3.75}
+FeaturePlot(all.anchors, features = c("Ly6m"), cols = c("lightgrey","red"))
+```
+
+
+
+
+```{r}
+#saveRDS(all.anchors, "./GSE277223.int_temp.seur.rds")
+```
+
+
+
+
+
+
+
+

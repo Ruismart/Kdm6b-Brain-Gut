@@ -1,0 +1,918 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+--- 
+
+
+
+# GSE112205                  
+
+##### ref.          
+
+https://www.sciencedirect.com/science/article/pii/S0092867419308487            
+https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE112205                  
+
+
+##### load dependancies               
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+
+## load datasets             
+
+### test txt.gz        
+
+```{r}
+test.a <- read.table("../GSE112205/GSE112205_RAW/GSM3060978_WT1_HM6CS2_counts.txt",header = T)
+```
+
+
+```{r paged.print=FALSE}
+dim(test.a)
+test.a[1:5,1:5]
+```
+
+```{r}
+test.b <- read.table(gzfile("../GSE112205/GSE112205_RAW/GSM3060978_WT1_HM6CS2_counts.txt.gz"),header = T)
+```
+
+
+```{r paged.print=FALSE}
+dim(test.b)
+test.b[1:5,1:5]
+```
+
+```{r}
+sum(duplicated(test.b$ENSEMBL))
+sum(duplicated(test.b$GENE_SYMBOL))
+```
+
+duplicated symbols would only keep the one with bigger rowSums of expression        
+
+
+### load counts       
+
+
+```{r}
+load_mat <- function(gz.path){
+  mat <- read.table(gzfile(gz.path),header = T)
+}
+```
+
+
+```{r}
+mat.list <- list(WT1=load_mat("../GSE112205/GSE112205_RAW/GSM3060978_WT1_HM6CS2_counts.txt.gz"),
+                 WT2=load_mat("../GSE112205/GSE112205_RAW/GSM3060979_WT2_HM6CS2_counts.txt.gz"),
+                 KO1=load_mat("../GSE112205/GSE112205_RAW/GSM3060980_KO1_HM6CS2_counts.txt.gz"),
+                 KO2=load_mat("../GSE112205/GSE112205_RAW/GSM3060981_KO2_HM6CS2_counts.txt.gz"))
+```
+
+
+```{r}
+lapply(mat.list,dim)
+```
+
+```{r}
+# get cnt
+cnt.list <- lapply(names(mat.list),function(nn){
+  rep(nn,dim(mat.list[[nn]])[2]-2)
+})
+names(cnt.list) <- names(mat.list)
+```
+
+
+```{r}
+lapply(cnt.list,head)
+```
+
+```{r}
+lapply(cnt.list,length)
+```
+
+```{r}
+sum(unlist(lapply(cnt.list,length)))
+```
+
+
+```{r}
+length(mat.list$WT1$ENSEMBL)
+sum(mat.list$WT1$ENSEMBL==mat.list$WT2$ENSEMBL)
+sum(mat.list$WT1$ENSEMBL==mat.list$KO1$ENSEMBL)
+sum(mat.list$WT1$ENSEMBL==mat.list$KO2$ENSEMBL)
+```
+
+### process            
+
+```{r}
+# all matched, directly merge them     
+
+mat.m <- data.frame(mat.list$WT1,
+                    mat.list$WT2[3:ncol(mat.list$WT2)],
+                    mat.list$KO1[3:ncol(mat.list$KO1)],
+                    mat.list$KO2[3:ncol(mat.list$KO2)])
+dim(mat.m)
+```
+
+```{r paged.print=FALSE}
+mat.m[1:5,1:5]
+```
+
+
+```{r}
+mat.m <- mat.m[order(rowSums(mat.m[,3:ncol(mat.m)]),decreasing = T),]
+mat.m <- mat.m[!duplicated(mat.m$GENE_SYMBOL),]
+mat.m <- mat.m[order(mat.m$GENE_SYMBOL),]
+dim(mat.m)
+```
+
+```{r}
+sum(duplicated(mat.m$ENSEMBL))
+sum(duplicated(mat.m$GENE_SYMBOL))
+```
+
+
+```{r paged.print=FALSE}
+mat.m[1:5,1:5]
+```
+
+
+```{r}
+rownames(mat.m) <- mat.m$GENE_SYMBOL
+mat.m <- mat.m[,3:ncol(mat.m)]
+```
+
+
+```{r paged.print=FALSE}
+dim(mat.m)
+mat.m[1:5,1:5]
+```
+
+```{r}
+meta.data <- data.frame(row.names=colnames(mat.m),
+                        cnt=unlist(cnt.list))
+head(meta.data)
+```
+
+
+
+### seurat obj                  
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur <- CreateSeuratObject(counts = mat.m,
+                               project = "GSE112205",
+                               min.cells = 3,
+                               min.features = 200)
+GEX.seur
+```
+
+
+```{r paged.print=FALSE}
+# add meta.data 
+GEX.seur$cnt <- meta.data[rownames(GEX.seur@meta.data),"cnt"]
+
+GEX.seur$cnt <- factor(GEX.seur$cnt, 
+                       levels = c("WT1","WT2","KO1","KO2"))
+
+GEX.seur$condition <- factor(gsub("1|2","",as.character(GEX.seur$cnt)),
+                             levels = c("WT","KO"))
+
+GEX.seur$replicate <- paste0("rep",gsub("WT|KO","",as.character(GEX.seur$cnt)))
+
+
+head(GEX.seur@meta.data)
+```
+
+
+```{r}
+color.cnt <- ggsci::pal_d3("category20c")(20)[c(1,6,#11,16,
+                                                2,7#,12,17
+                                               )]
+```
+
+
+
+## process          
+
+
+### filtering      
+
+#### MT genes   
+```{r}
+grep("^mt-",rownames(GEX.seur),value = T)
+```
+
+```{r}
+MT_gene <- grep("^mt-",rownames(GEX.seur),value = T)
+GEX.seur[["percent.mt"]] <- PercentageFeatureSet(GEX.seur, features = MT_gene)
+
+RB_gene <- grep("^Rps|^Rpl",rownames(GEX.seur),value = T)
+GEX.seur[["percent.rb"]] <- PercentageFeatureSet(GEX.seur, features = RB_gene)
+
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+
+```{r fig.width=8.1, fig.height=8}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = color.cnt,
+        pt.size = 0.1, split.by = "cnt")
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = color.cnt,
+        pt.size = 0, split.by = "cnt")
+```
+
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb")
+plota + plotb + plotc
+```
+
+
+
+```{r fig.width=13.5,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt", group.by = "cnt", cols = color.cnt) 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA", group.by = "cnt", cols = color.cnt) 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb", group.by = "cnt", cols = color.cnt)
+plota + plotb + plotc
+```
+
+
+#### filtering        
+
+here would use a little bit looser cutoffs which I think wouldn't cause big difference          
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = percent.mt < 20 & nFeature_RNA > 500 & nFeature_RNA < 4000 & nCount_RNA < 25000)
+GEX.seur
+```
+
+filtered obj, strange distributions         
+            
+```{r}
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+
+```{r fig.width=8.1, fig.height=8}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = color.cnt,
+        pt.size = 0.1, split.by = "cnt")
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = color.cnt,
+        pt.size = 0, split.by = "cnt")
+```
+
+
+well, batch-effect may indeed exist considering the distribution shift between replicates especially the sensitive percent.rb for celltypes/cellstates                     
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb")
+plota + plotb + plotc
+```
+
+
+two peaks in the distributions        
+
+
+```{r fig.width=13.5,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt", group.by = "cnt", cols = color.cnt) 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA", group.by = "cnt", cols = color.cnt) 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb", group.by = "cnt", cols = color.cnt)
+plota + plotb + plotc
+```
+
+filtered statistics          
+
+```{r fig.width=5.2,fig.height=4}
+par(mar=c(6,4,2,3))
+sl_stat <- table(GEX.seur$cnt)
+barplot(sl_stat,ylim = c(0,6500),
+        col = color.cnt,
+        main = "sample statistics",cex.names = 0.75, xaxt = "n")
+axis(1,1:4*1.2-0.48 ,levels(GEX.seur$cnt), las=3, cex.axis=0.85)
+text(x=1:4*1.2-0.45,y=sl_stat+475,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+
+#### check cellcycle       
+```{r}
+s.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$s.genes))
+g2m.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$g2m.genes))
+
+GEX.seur <- CellCycleScoring(GEX.seur,
+                             s.features = s.genes,
+                             g2m.features = g2m.genes)
+```
+
+
+```{r}
+VlnPlot(GEX.seur, features = c("S.Score", "G2M.Score"), group.by = "cnt", cols = color.cnt, 
+    ncol = 2, pt.size = 0.1)
+```
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- GEX.seur
+
+GEX.seur.cc <- NormalizeData(GEX.seur.cc)
+GEX.seur.cc <- FindVariableFeatures(GEX.seur.cc)
+GEX.seur.cc <- ScaleData(GEX.seur.cc)
+Idents(GEX.seur.cc) <- "Phase"
+RidgePlot(GEX.seur.cc, features = c("Pcna", "Top2a", "Mcm6", "Mki67"), ncol = 2)
+```
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- RunPCA(GEX.seur.cc, features = c(s.genes, g2m.genes))
+DimPlot(GEX.seur.cc, reduction = 'pca')
+```
+
+big part of cycling cells !            
+
+
+### Markers and Clusters            
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+```
+
+
+```{r message=FALSE, warning=FALSE,fig.width=12,fig.height=5}
+GEX.seur <- FindVariableFeatures(GEX.seur, selection.method = "vst", nfeatures = 1000)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(GEX.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur), 300)
+```
+
+
+```{r}
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+here would use our local way for processing          
+
+#### PCA       
+
+```{r}
+# exclude MT genes  and more 
+DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|Lars2|Jun|Fos|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AC|^AA|^AW|^BC|^Gm|^Hist|Rik$|-ps",
+            rownames(GEX.seur),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+VariableFeatures(GEX.seur) <- setdiff(VariableFeatures(object = GEX.seur),
+                                                c(MT_gene,
+                                                  DIG, 
+                                                  CC_gene) )
+
+GEX.seur <- RunPCA(GEX.seur, features = VariableFeatures(GEX.seur))
+```
+
+
+```{r}
+length(VariableFeatures(object = GEX.seur))
+VariableFeatures(object = GEX.seur)[1:300]
+```
+
+
+```{r fig.width=11.8,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+conditions match well, I'd say       
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "cnt", cols = color.cnt) +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "cnt", cols = color.cnt)
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=15}
+DimHeatmap(GEX.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur,ndims = 50)
+```
+
+
+```{r}
+PCs <- 1:13   # as same as paper method, PC13 is indeed the elbow point of striking change, I may try 22, 25, 30 as well         
+GEX.seur <- FindNeighbors(GEX.seur, dims = PCs, k.param = 20)
+GEX.seur <- FindClusters(GEX.seur, method = 'igraph' ,resolution = 1.5)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+GEX.seur <- RunTSNE(GEX.seur, dims=PCs, complexity = 100)
+GEX.seur <- RunUMAP(GEX.seur, dims=PCs, n.neighbors = 20, seed.use = 153)
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T)
+```
+
+this is not good for too many locally separated clusters, however, just try their final markers to define the main celltypes            
+
+
+```{r fig.width=7.5,fig.height=6}
+FeaturePlot(GEX.seur, reduction = "tsne", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+well, looser cutoff may cause more Paneth cells (lefttop one in tsne)          
+
+
+```{r fig.width=7.5,fig.height=6}
+FeaturePlot(GEX.seur, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+```{r  fig.width=6.5, fig.height=6.4}
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'tsne', group.by = "cnt", split.by = "cnt", 
+        ncol = 2, cols = color.cnt)
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "cnt", split.by = "cnt", 
+        ncol = 2, cols = color.cnt)
+``` 
+
+conditions/replicates, they match, not perfectly, but not badly either, so no correction step then                     
+
+
+```{r}
+check.list <- list(Stem=c("Clca4","Kcne3","Mif","Cdca7",
+                          "Ifitm2","Smoc2","Slc12a2","Axin2",
+                          "Hes1","Lgr5"),
+                   TA=c("Dmbt1","Krt19","Gpx1","Mgst1",
+                        "Pycard","Gsdmc4","Lypd8","Car4",
+                        "Rbp7","Gsdmc2"),
+                   Enterocyte=c("Apoa1","Fabp2","Apoa4","Anpep",
+                                "Clec2h","Sis","Vil1","Lct",
+                                "Enpep","Reg3b"),
+                   Goblet=c("Fcgbp","Ccl9","Agr2","Atoh1",
+                            "Tff3","Klk1","Zg16","Spdef",
+                            "Muc2","Foxa3"),
+                   Tuft=c("Lrmp","Dclk1","Alox5ap","Cd24a",
+                          "Ltc4s","Spib","Trpm5","Il13ra1",
+                          "Il25","Tslp"),
+                   EEC=c("Chgb","Cck","Sct","Cpe",
+                         "Insm1","Neurod1","Gip","Gfra3",
+                         "Gcg","Chga"),
+                   Paneth=c("Lyz1","Clps","Mptx2","Defa21",
+                            "Itln1","Defa22","Defa17","Ang4",
+                            "Reg4","Mmp7"))
+```
+
+
+```{r}
+# check if the spellings are all right
+unlist(check.list) %in% rownames(GEX.seur)
+```
+
+```{r}
+unlist(check.list)[!(unlist(check.list) %in% rownames(GEX.seur))]
+```
+
+```{r}
+lapply(check.list,length)
+```
+
+
+
+```{r}
+mapal <- colorRampPalette(RColorBrewer::brewer.pal(4,"Spectral"))(120)
+```
+
+
+```{r fig.height=43.75, fig.width=12, message=FALSE, warning=FALSE}
+FeaturePlot(GEX.seur, features = unlist(check.list), reduction = "umap") & scale_color_gradientn(colors = rev(mapal))
+FeaturePlot(GEX.seur, features = unlist(check.list), reduction = "tsne") & scale_color_gradientn(colors = rev(mapal))
+```
+
+
+```{r}
+GEX.seur$Anno <- as.character(GEX.seur$seurat_clusters)
+
+GEX.seur$Anno[GEX.seur$Anno %in% c(9,5,25,11,15,3,23)] <- "Stem"
+GEX.seur$Anno[GEX.seur$Anno %in% c(17,20,16,4,21,8,12)] <- "TA"
+GEX.seur$Anno[GEX.seur$Anno %in% c(26,10,24,6,22,2,13,27)] <- "Enterocyte"
+GEX.seur$Anno[GEX.seur$Anno %in% c(29,14,7,0,19)] <- "Goblet"
+GEX.seur$Anno[GEX.seur$Anno %in% c(31,1,30)] <- "Paneth"
+GEX.seur$Anno[GEX.seur$Anno %in% c(28)] <- "EEC"
+GEX.seur$Anno[GEX.seur$Anno %in% c(18)] <- "Tuft"
+
+GEX.seur$Anno <- factor(GEX.seur$Anno,
+                        levels = c("Stem","TA","Enterocyte","Goblet",
+                                   "Paneth","EEC","Tuft"))
+```
+
+
+
+```{r}
+color.A <- c("#47793A","#A5D28D","#4966A6","#B01E21","#D0D0D0","#631B42","#D77021")
+```
+
+
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = F, repel = T, group.by = "Anno", cols = color.A, pt.size = 0.2) + 
+  DimPlot(GEX.seur, reduction = "tsne", label = F, group.by = "condition", cols = c("darkblue","darkred"), pt.size = 0.1)
+```
+
+
+#### signature score              
+
+
+```{r include=FALSE}
+
+#### 10x data, calculate signature score       
+#
+## The code below is from Adam Hamber
+## 2D scoring by Itay
+get_controls <- function(counts, gene.list, verbose=F, control.genes.per.gene=10)
+{
+    # Itay: "Such scores are inevitably correlated with cell complexity so to avoid 
+    # that I subtract a "control" score which is generated by averaging over a control 
+    # gene set. Control gene sets are chosen to contain 100 times more genes than the 
+    # real gene set (analogous to averaging over 100 control sets of similar size) and 
+    # to have the same distribution of population/bulk - based expression levels as the 
+    # real gene set, such that they are expected to have the same number of "zeros" and 
+    # to eliminate the correlation with complexity."
+    # ---------------------------------------------------------------------------------
+    # Going to find control points by finding the closest genes in terms of expression level and % of the time we observe it
+    if(verbose){cat(sprintf("Finding %s background genes based on similarity to given gene set [%s genes] \n", 
+                            control.genes.per.gene*length(gene.list), length(gene.list)))}
+    cat("Summarizing data \n")
+    summary = data.frame(gene=row.names(counts), mean.expr = Matrix::rowMeans(counts), fract.zero = Matrix::rowMeans(counts==0), stringsAsFactors = F)
+    #summary = data.frame(gene=row.names(counts), mean.expr = apply(counts,1,mean), fract.zero = apply(counts==0,1,mean), stringsAsFactors = F)
+    summary$mean.expr.s = scale(summary$mean.expr)
+    summary$fract.zero.s = scale(summary$fract.zero)
+    actual.genes = summary[summary$gene %in% gene.list,]
+    background.genes = summary[!summary$gene %in% gene.list,]
+    
+    #find the 10 closest genes to each cell cycle marker gene and add them to the lists of control genes
+    get_closest_genes <- function(i)
+    {
+        background.genes$dist = sqrt((background.genes$mean.expr.s - actual.genes$mean.expr.s[i])^2 + 
+                                         (background.genes$fract.zero.s - actual.genes$fract.zero.s[i])^2)
+        ordered = background.genes$gene[order(background.genes$dist)]
+        ordered = ordered[!ordered %in% controls] # don't take genes that already appear in the list 
+        closest = head(ordered, n=control.genes.per.gene)
+        return(closest)
+    }
+    controls = c();
+    
+    for (i in 1:length(gene.list)){
+        #info(sprintf("Finding %s control genes for %s", control.genes.per.gene, gene.list[i]))
+        closest = get_closest_genes(i)
+        #info(sprintf("Found %s: ", length(closest)))
+        controls = unique(c(controls, closest))
+    }
+    
+    if(verbose){cat(sprintf("Control gene selection complete. %s genes found. \n", length(controls)))}
+    #print(controls)
+    return(controls)
+}
+
+## Define calculate function
+calculate_signature_score <- function(count_matrix, gene_list){
+    control_gene <- get_controls(counts = count_matrix,
+                                 gene.list = gene_list)
+    signature_score <- colMeans(count_matrix[gene_list, ], na.rm = TRUE) - 
+        colMeans(count_matrix[control_gene, ], na.rm = TRUE)
+    return(signature_score)
+}
+
+add_geneset_score <- function(obj, geneset, setname){
+  score <- calculate_signature_score(as.data.frame(obj@assays[['RNA']]@data),
+                                     geneset)
+  obj <- AddMetaData(obj,
+                     score,
+                     setname)
+  return(obj)
+}
+```
+
+
+```{r}
+GEX.seur <- add_geneset_score(GEX.seur, check.list$Stem, "Stem_score")
+GEX.seur <- add_geneset_score(GEX.seur, check.list$TA, "TA_score")
+GEX.seur <- add_geneset_score(GEX.seur, check.list$Enterocyte, "Enterocyte_score")
+GEX.seur <- add_geneset_score(GEX.seur, check.list$Goblet, "Goblet_score")
+GEX.seur <- add_geneset_score(GEX.seur, check.list$Tuft, "Tuft_score")
+GEX.seur <- add_geneset_score(GEX.seur, check.list$EEC, "EEC_score")
+GEX.seur <- add_geneset_score(GEX.seur, check.list$Paneth, "Paneth_score")
+```
+
+
+```{r fig.height=5, fig.width=12, message=FALSE, warning=FALSE}
+FeaturePlot(GEX.seur, features = c("Stem_score","TA_score","Enterocyte_score","Goblet_score",
+                                   "Tuft_score","EEC_score","Paneth_score"), ncol = 4, reduction = "umap")& scale_color_gradientn(colors = rev(mapal))
+FeaturePlot(GEX.seur, features = c("Stem_score","TA_score","Enterocyte_score","Goblet_score",
+                                   "Tuft_score","EEC_score","Paneth_score"), ncol = 4, reduction = "tsne")& scale_color_gradientn(colors = rev(mapal))
+```
+
+
+```{r}
+VlnPlot(GEX.seur, features = "Hmgcs2", group.by = "Anno", cols = color.A) + NoLegend()
+```
+
+```{r}
+VlnPlot(GEX.seur, features = "Hmgcs2", group.by = "Anno", split.by = "condition", cols = color.A) + NoLegend()
+```
+
+
+
+#### composition                  
+
+
+```{r}
+stat_Anno <- GEX.seur@meta.data[,c("condition", "replicate", "Anno")]
+stat_Anno$Anno <- factor(stat_Anno$Anno,
+                         levels = c("Enterocyte","EEC","Goblet","Paneth",
+                                    "Stem","TA","Tuft"))
+
+stat_Anno.s <- stat_Anno %>%
+  group_by(condition,replicate,Anno) %>%
+  summarise(count=n()) %>%
+  mutate(prop= count/sum(count)) %>%
+  ungroup()
+
+```
+
+```{r fig.height=4, fig.width=6} 
+pcom.cnt <- stat_Anno.s %>% 
+  ggplot(aes(x = Anno, y = 100*prop, color=condition)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  theme_classic(base_size = 15) + 
+  scale_color_manual(values = c("darkblue","darkred"), name="") +
+  labs(title="Cell Composition", y="Proportion") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) +
+  
+  geom_point(aes(x=Anno, y=100*prop, color=condition),
+             position = position_dodge(0.75),
+             shape=16,alpha=0.75,size=1.75,
+             stroke=0.15, show.legend = F)
+pcom.cnt
+```
+
+
+```{r message=FALSE, warning=FALSE}
+
+Sort.N <- c("WT","KO")
+
+glm.nb_anova.Anno <- list()
+
+for(x1 in 1:2){
+  for(x2 in 1:2){
+    if(x2>x1){
+      
+      stat_Anno.s_N <- stat_Anno.s %>% filter(condition %in% c(Sort.N[x1],Sort.N[x2]))
+      
+      total.N <- stat_Anno.s_N %>%
+        group_by(condition, replicate) %>%
+        summarise(total=sum(count)) %>% ungroup() %>% as.data.frame()
+      
+      rownames(total.N) <- paste0(as.character(total.N$condition),
+                                  "_",
+                                  as.character(total.N$replicate))
+      
+      stat_Anno.s_N$total <- total.N[paste0(stat_Anno.s_N$condition,
+                                            "_",
+                                            stat_Anno.s_N$replicate),"total"]
+      
+      glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]] <- list()
+      
+      for(AA in levels(stat_Anno.s_N$Anno)){
+        glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]][[AA]] <- tryCatch({
+          aaa <- stat_Anno.s_N %>% filter(Anno==AA)
+          aaa.glmnb <- MASS::glm.nb(count ~ condition + offset(log(total)), data = aaa, maxit=1000)
+          aaa.anova <- anova(aaa.glmnb, test = "LRT")
+          aaa.anova$'Pr(>Chi)'[2]
+        }, error=function(e){
+        
+          tryCatch({
+            aaa <- stat_Anno.s_N %>% filter(Anno==AA)
+            aaa.glmnb <- MASS::glm.nb(count ~ condition + offset(log(total)), data = aaa, maxit=100)
+            aaa.anova <- anova(aaa.glmnb, test = "LRT")
+            aaa.anova$'Pr(>Chi)'[2]
+          }, error=function(e){
+            
+            tryCatch({
+              aaa <- stat_Anno.s_N %>% filter(Anno==AA)
+              aaa.glmnb <- MASS::glm.nb(count ~ condition + offset(log(total)), data = aaa, maxit=10)
+              aaa.anova <- anova(aaa.glmnb, test = "LRT")
+              aaa.anova$'Pr(>Chi)'[2]
+            }, error = function(e){
+              NA
+            })     
+          })
+        })
+      }
+      glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]] <- unlist(glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]]) 
+    }
+  }
+}
+
+
+```
+
+
+```{r}
+glm.nb_anova.Anno_df <- t(data.frame(Reduce(function(x,y){rbind(x,y)},glm.nb_anova.Anno)))
+rownames(glm.nb_anova.Anno_df) <- names(glm.nb_anova.Anno)
+colnames(glm.nb_anova.Anno_df) <- gsub("X","C",colnames(glm.nb_anova.Anno_df))
+glm.nb_anova.Anno_df
+```
+
+
+#### nFeature cut 1000           
+
+```{r}
+GEX.seur.filt <- subset(GEX.seur, subset= nFeature_RNA > 1000)
+GEX.seur.filt
+```
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur.filt, reduction = "tsne", label = F, repel = T, group.by = "Anno", cols = color.A, pt.size = 0.2) + 
+  DimPlot(GEX.seur.filt, reduction = "tsne", label = F, group.by = "condition", cols = c("darkblue","darkred"), pt.size = 0.1)
+```
+
+```{r fig.height=5, fig.width=12, message=FALSE, warning=FALSE}
+FeaturePlot(GEX.seur.filt, features = c("Stem_score","TA_score","Enterocyte_score","Goblet_score",
+                                   "Tuft_score","EEC_score","Paneth_score"), ncol = 4, reduction = "umap")& scale_color_gradientn(colors = rev(mapal))
+FeaturePlot(GEX.seur.filt, features = c("Stem_score","TA_score","Enterocyte_score","Goblet_score",
+                                   "Tuft_score","EEC_score","Paneth_score"), ncol = 4, reduction = "tsne")& scale_color_gradientn(colors = rev(mapal))
+```
+
+
+
+```{r}
+stat_Anno <- GEX.seur.filt@meta.data[,c("condition", "replicate", "Anno")]
+stat_Anno$Anno <- factor(stat_Anno$Anno,
+                         levels = c("Enterocyte","EEC","Goblet","Paneth",
+                                    "Stem","TA","Tuft"))
+
+stat_Anno.s <- stat_Anno %>%
+  group_by(condition,replicate,Anno) %>%
+  summarise(count=n()) %>%
+  mutate(prop= count/sum(count)) %>%
+  ungroup()
+
+```
+
+```{r fig.height=4, fig.width=6} 
+pcom.cnt <- stat_Anno.s %>% 
+  ggplot(aes(x = Anno, y = 100*prop, color=condition)) +
+  geom_bar(stat="summary", fun="mean", position = position_dodge(0.75), width = 0.58, fill="white") +
+  theme_classic(base_size = 15) + 
+  scale_color_manual(values = c("darkblue","darkred"), name="") +
+  labs(title="Cell Composition", y="Proportion") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) +
+  
+  geom_point(aes(x=Anno, y=100*prop, color=condition),
+             position = position_dodge(0.75),
+             shape=16,alpha=0.75,size=1.75,
+             stroke=0.15, show.legend = F)
+pcom.cnt
+```
+
+the confounded Stem/TA cells on top of C11/C15 might cause the small difference of cell composition,           
+comparing to Chia-Wei Cheng et al. Cell2019  fig.3d               
+
+
+```{r message=FALSE, warning=FALSE}
+
+Sort.N <- c("WT","KO")
+
+glm.nb_anova.Anno <- list()
+
+for(x1 in 1:2){
+  for(x2 in 1:2){
+    if(x2>x1){
+      
+      stat_Anno.s_N <- stat_Anno.s %>% filter(condition %in% c(Sort.N[x1],Sort.N[x2]))
+      
+      total.N <- stat_Anno.s_N %>%
+        group_by(condition, replicate) %>%
+        summarise(total=sum(count)) %>% ungroup() %>% as.data.frame()
+      
+      rownames(total.N) <- paste0(as.character(total.N$condition),
+                                  "_",
+                                  as.character(total.N$replicate))
+      
+      stat_Anno.s_N$total <- total.N[paste0(stat_Anno.s_N$condition,
+                                            "_",
+                                            stat_Anno.s_N$replicate),"total"]
+      
+      glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]] <- list()
+      
+      for(AA in levels(stat_Anno.s_N$Anno)){
+        glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]][[AA]] <- tryCatch({
+          aaa <- stat_Anno.s_N %>% filter(Anno==AA)
+          aaa.glmnb <- MASS::glm.nb(count ~ condition + offset(log(total)), data = aaa, maxit=1000)
+          aaa.anova <- anova(aaa.glmnb, test = "LRT")
+          aaa.anova$'Pr(>Chi)'[2]
+        }, error=function(e){
+        
+          tryCatch({
+            aaa <- stat_Anno.s_N %>% filter(Anno==AA)
+            aaa.glmnb <- MASS::glm.nb(count ~ condition + offset(log(total)), data = aaa, maxit=100)
+            aaa.anova <- anova(aaa.glmnb, test = "LRT")
+            aaa.anova$'Pr(>Chi)'[2]
+          }, error=function(e){
+            
+            tryCatch({
+              aaa <- stat_Anno.s_N %>% filter(Anno==AA)
+              aaa.glmnb <- MASS::glm.nb(count ~ condition + offset(log(total)), data = aaa, maxit=10)
+              aaa.anova <- anova(aaa.glmnb, test = "LRT")
+              aaa.anova$'Pr(>Chi)'[2]
+            }, error = function(e){
+              NA
+            })     
+          })
+        })
+      }
+      glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]] <- unlist(glm.nb_anova.Anno[[paste0(Sort.N[x1],"vs",Sort.N[x2])]]) 
+    }
+  }
+}
+
+
+```
+
+
+```{r}
+glm.nb_anova.Anno_df <- t(data.frame(Reduce(function(x,y){rbind(x,y)},glm.nb_anova.Anno)))
+rownames(glm.nb_anova.Anno_df) <- names(glm.nb_anova.Anno)
+colnames(glm.nb_anova.Anno_df) <- gsub("X","C",colnames(glm.nb_anova.Anno_df))
+glm.nb_anova.Anno_df
+```
+
+```{r}
+p.adjust(glm.nb_anova.Anno_df)
+```
+
+
+```{r}
+#saveRDS(GEX.seur,"./GSE112205.processed.rds")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
