@@ -1,0 +1,754 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# GSE166649              
+
+
+##### load dependancies                
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+
+## obj        
+
+### neur           
+
+```{r}
+neur.seur <- readRDS("./GSE166649.neur_sort.rds")
+neur.seur
+```
+
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(neur.seur, reduction = "umap", label = T, label.size = 3.3, repel = T, group.by = "subtype.ol") +
+  DimPlot(neur.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+
+```{r}
+dmv.seur <- subset(neur.seur, subset = seurat_clusters %in% c(30,9,21,25) & subtype.ol %in% c("Chat1","Chat3"))
+dmv.seur
+```
+
+```{r fig.width=11,fig.height=4.5}
+DimPlot(dmv.seur, reduction = "umap", label = T, label.size = 3.3, repel = T, group.by = "subtype.ol") +
+  DimPlot(dmv.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+
+### re-clustering              
+
+
+#### PCA       
+
+```{r}
+# exclude MT genes  and more 
+
+#DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^Gm|^Hist",rownames(dmv.seur),value = T)
+
+DIG <- grep("-|\\.|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|Lars2|Jun|Fos|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AC|^AA|^AW|^BC|^Gm|^Hist|Rik$|-ps",
+            rownames(dmv.seur),value = T)
+
+# Sex-related genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+VariableFeatures(dmv.seur) <- setdiff(VariableFeatures(object = dmv.seur),
+                                                c(DIG, SRG,
+                                                  CC_gene) )
+
+dmv.seur <- RunPCA(dmv.seur, features = VariableFeatures(dmv.seur))
+```
+
+
+```{r message=FALSE, include=FALSE, paged.print=FALSE}
+options(max.print = 5000000)
+```
+
+```{r}
+length(VariableFeatures(object = dmv.seur))
+VariableFeatures(object = dmv.seur)[1:300]
+```
+
+```{r fig.width=11,fig.height=4.5}
+DimPlot(dmv.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(dmv.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=15}
+DimHeatmap(dmv.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(dmv.seur,ndims = 50)
+```
+
+
+```{r}
+dmv.seur$old_clusters <- dmv.seur$seurat_clusters
+```
+
+
+```{r}
+PCs <- 1:8
+dmv.seur <- FindNeighbors(dmv.seur, dims = PCs, k.param = 8)
+dmv.seur <- FindClusters(dmv.seur, method = 'igraph' ,resolution = 1)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+#dmv.seur <- RunTSNE(dmv.seur, dims=PCs, complexity = 100)
+dmv.seur <- RunUMAP(dmv.seur, dims=PCs, n.neighbors = 20, min.dist = 0.25,  seed.use = 666)
+```
+
+```{r fig.width=11,fig.height=4.5}
+DimPlot(dmv.seur, reduction = "umap", label = F, label.size = 3.3, repel = T, group.by = "subtype.ol") +
+  DimPlot(dmv.seur, reduction = "umap", label = F, group.by = "old_clusters")
+```
+
+
+```{r fig.width=10.8,fig.height=4.5}
+pp.umap1 <- DimPlot(dmv.seur, reduction = "umap", label = F, label.size = 3.3, repel = T, group.by = "subtype.ol") +
+  DimPlot(dmv.seur, reduction = "umap", label = T, label.size = 5.3, group.by = "seurat_clusters")
+pp.umap1
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/DMV/umap.DMV_Phox2b.pdf",
+       width = 10.8, height = 4.5,
+       pp.umap1)
+```
+
+
+
+```{r}
+dmv.seur$sort_clusters <- factor(dmv.seur$seurat_clusters,
+                                 levels = c(4,7,0,
+                                            6,9,5,
+                                            12,2, 
+                                            3,10,8,
+                                            11,1))
+```
+
+
+```{r}
+test.t <- table(dmv.seur@meta.data[,c("old_clusters","sort_clusters")])[c(31,10,22,26),]
+test.t
+```
+
+```{r fig.width=5.1, fig.height=3.2}
+cowplot::plot_grid(
+pheatmap::pheatmap(test.t,
+                   main = "Cell Count (ref DMV Phox2b+Chat+)",
+      #gaps_row = c(3,5,6),
+      #gaps_col = c(7,12,15),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f", legend = F, silent = T)$gtable,
+
+pheatmap::pheatmap(t(100*rowRatio(t(test.t))),
+                   main = "Cell Ratio (old to new clusters)",
+      #gaps_row = c(3,5,6),
+      #gaps_col = c(7,12,15),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f", legend = F, silent = T)$gtable,
+ncol = 1)
+```
+
+
+```{r fig.width=7.5,fig.height=6}
+FeaturePlot(dmv.seur, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+```{r  fig.width=11.95, fig.height=6.4}
+DimPlot(dmv.seur, label = F, #pt.size = 0.05, 
+        repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "orig.ident", 
+        ncol = 4)
+``` 
+
+
+
+```{r}
+test.tt <- table(dmv.seur@meta.data[,c("orig.ident","sort_clusters")])[c(1,3,5,11,13,15,19),]
+test.tt
+```
+
+```{r fig.width=5.6, fig.height=3.9}
+cowplot::plot_grid(
+pheatmap::pheatmap(test.tt,
+                   main = "Cell Count (ref DMV Phox2b+Chat+)",
+      #gaps_row = c(3,5,6),
+      #gaps_col = c(7,12,15),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f", legend = F, silent = T)$gtable,
+
+pheatmap::pheatmap(100*rowRatio(test.tt),
+                   main = "Cell Ratio (ref DMV Phox2b+Chat+)",
+      #gaps_row = c(3,5,6),
+      #gaps_col = c(7,12,15),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f", legend = F, silent = T)$gtable,
+ncol = 1)
+```
+
+
+```{r}
+#saveRDS(dmv.seur, "./GSE166649.dmv_sort.rds")
+```
+
+
+## all markers       
+
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(dmv.seur) <- "sort_clusters"
+
+
+#dmv.markers.pre <- FindAllMarkers(dmv.seur, only.pos = TRUE, min.pct = 0.05,
+#                                  test.use = "MAST",
+#                                  #test.use = "wilcox",
+#                                  logfc.threshold = 0.1)
+dmv.markers.pre <- read.table("public.DVC.NatMetab2021_GSE166649.DMV_sort.markers.csv", header = TRUE, sep = ",")
+#dmv.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(dmv.markers.pre, 
+            "public.DVC.NatMetab2021_GSE166649.DMV_sort.markers.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+
+```{r}
+dmv.markers.pre$cluster <- factor(as.character(dmv.markers.pre$cluster),
+                          levels = levels(dmv.seur$sort_clusters))
+
+markers.pre_t60 <- (dmv.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|mt-|Gm",dmv.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 60, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t120 <- (dmv.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|Gm",dmv.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t240 <- (dmv.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|mt-|Gm",dmv.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 240, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r}
+nnn=795
+nnn/60
+nnn/62
+nnn/63
+nnn/64
+nnn/65
+```
+
+
+```{r fig.width=8.4, fig.height=12.4}
+
+pp.t120 <- list()
+
+for(i in 1:13){
+pp.t120[[i]] <- DotPlot(dmv.seur, features = rev(markers.pre_t120[(60*i-59):(60*i)]))  + coord_flip() + 
+           theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+}
+
+pp.t120
+```
+
+
+```{r eval=FALSE, include=FALSE}
+for(ii in 1:13){
+  if(ii < 10){
+    jj <- paste0("0",ii)
+  }else{
+    jj <- ii
+  }
+  
+  
+png(filename = paste0("top.markers/top120.sort_DMV/top120.sort_DMV.",jj,".png"),
+    width = 600, height = 855, units = "px", type = "cairo")
+
+print(pp.t120[[ii]])
+
+dev.off()
+  
+}
+
+```
+
+
+```{r}
+markers.table_t120 <- (dmv.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|Gm",dmv.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))
+#markers.table_t120
+```
+
+
+```{r}
+#write.csv(markers.table_t120,"./top.markers/public.DVC.NatMetab2021_GSE166649.DMV_sort.markers_top120.csv")
+```
+
+
+
+
+
+
+
+
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(dmv.seur, features = c("Snap25","Phox2b","Chat","Kdm6b"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+
+
+```{r}
+#write.table(markers.pre_t120,
+#            "I:/Shared_win/projects/20251020_10x_ZXR/analysis_plus.nuc/top.markers/ref.GSE166649.dmv_sort.top120.txt",
+#            row.names = F, col.names = F, quote = F)
+```
+
+
+
+```{r}
+dmv.overlap <- as.vector(unlist(read.table("I:/Shared_win/projects/20251020_10x_ZXR/analysis_plus.nuc/top.markers/dmv_top.overlap.309.txt")))
+dmv.overlap
+```
+
+```{r fig.width=6, fig.height=12}
+
+pp.ol <- list()
+
+for(i in 1:5){
+pp.ol[[i]] <- DotPlot(dmv.seur, features = rev(dmv.overlap[(62*i-61):(62*i)]))  + coord_flip() + 
+           theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) + NoLegend() + labs(x="", y="")
+}
+
+pp.ol
+```
+
+
+
+```{r}
+dmv.m1 <- c("Phox2b","Chat",
+            "Calca","Cck","Trpv1","Nppb",
+            "Atf3","Gm4881","Pdyn","Grp",
+            "Grm8","Pappa","Ephb1","Sctr",
+            "Ccbe1","Mtus2","Grm1","Cdh4",
+            "Gabra2","Ror1","Pou6f2","Dpf3",
+            "Fat1","Slc4a4","Tle1","Chrm3",
+            "Pdgfd","Igsf21","Pappa2","Vwc2",
+            "Gria3","Unc13c","Cpne8","Kirrel3",
+            "Pde1a","Sorcs1","Car10","Reln",
+            "Cdh12","Nwd2","Npffr2","Lama2",
+            "Htr4","Adam12","Phactr2","Zfp536",
+            "Synpr","Dach1","L3mbtl4","A4galt",
+            "Ano2","Tbx20","Acsl1","Qrfpr",
+            "Rgs6","Npy2r","Cdh11","Bmpr1b",
+            "Syt10","Ghr","Dcc","Sorcs3",
+            "Adgrl2","Cdh6","Ust","Pdgfc",
+            "Gulp1","Cartpt","Gpr176","Ggta1",
+            "Pcdh17","Ano3","Met","Cyp4v3",
+            "Prkd1","Ar","Gal","Syt6","Pmfbp1")
+```
+
+
+```{r fig.height=4.5, fig.width=14.8, message=FALSE, warning=FALSE}
+# gene list from DMV Phox2b+Chat+ top markers, local x ref     
+
+
+DotPlot(dmv.seur, features = dmv.m1, group.by = "sort_clusters",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.65))+ scale_y_discrete(limits=rev) + 
+  labs(title="DMV Phox2b+Chat+ top markers, local x ref", y = "GSE166649 DMV Phox2b+Chat+")
+```
+
+
+## check0115              
+
+
+
+```{r}
+dmv.seur <- readRDS("./GSE166649.dmv_sort.rds")
+dmv.seur
+```
+
+```{r}
+# 
+dmv.m0 <- c("Phox2b","Chat","Kdm6b",
+            "Calca","Cck","Trpv1","Nppb",
+            "Atf3","Gm4881","Pdyn","Grp")
+
+local.m <- list(c3=c("Grm8","Cdh8","Pappa","Ephb1",
+                     "Col5a1","Cdh17","Sctr","Ccbe1",
+                     "Grm1","Cdh4","Pou6f2","Nos1"),
+                #c0=c(""),
+                c1=c("Mndal","Kitl","Pdgfd","Eya1",
+                     "Uts2b","Chrm3","Lhfpl2","Plpp4"),
+                c12=c("Creb5","Pde7b","D5Ertd615e","Palld",
+                      "Has2os","Serpinb7","Col6a3","Col12a1",
+                      "Lifr","Cyp26b1","Pappa2","Unc13c"),
+                c10=c("Cpne8","Pcdh11x","Tcf4","Htr2c",
+                      "Kctd8","Dach2","Ncam2","Kirrel3",
+                      "Isl1","Igf1","Tacr3","Pde1a"),
+                c9=c("Sorcs1","Arpp21","Etl4","cntn3",
+                     "Erbb4","Inpp4b","Car10","Kcnab1",
+                     "Dpp10","Reln","Col16a1","Col4a2"),
+                c2=c("Pcdh15","Sdk1","Lcorl","Cdh12",
+                     "Rasgef1b","Cer2","Xkr4","Nwd2"),
+                c6=c("Hcn1","Tafa2","Npffr2","Cdh18",
+                     "Pbx1","Trpm3","Cntnap4","Adamts3"),
+                c5=c("Pde4d","Lama2","Ptprt","Plscr4",
+                     "Htr4","Pip4k2a","Adam12","Phactr2"),
+                c4=c("Nell1","Zfp536","Ssbp2","Synpr",
+                     "Fmn1","Cyyr1","Zmat4","Trpc7",
+                     "Dach1","Hif","Lemd1","Mef2c"),
+                c11=c("Dgkg","A4galt","Ano2","Mid1",
+                      "Slc35f1","Slc35f4","Gabrb2","Tbx20",
+                      "Hoxc4","Acsl4","Rgs6","Npy2r"),
+                c8=c("Bmpr1b","Mctp1","Adamts2","Syt10",
+                     "Ghr","Hs3st4","Pvt1","Sorcs3",
+                     "Pcdh17","Ano3","Met","Lrtm1"),
+                c7=c("Scg2","Tmem132d","Vstm2a","Itga8",
+                     "Gal","Syt6","Pmfbp1","Neto2"))
+```
+
+
+```{r}
+length(local.m)
+```
+
+
+```{r fig.height=4.5, fig.width=8.3, message=FALSE, warning=FALSE}
+# gene list from DMV Phox2b+Chat+ top markers, local x ref     
+
+check.local.plot <- list()
+
+for(NNN in names(local.m)){
+#
+check.local.plot[[NNN]] <- DotPlot(dmv.seur, features = c(dmv.m0,
+                               local.m[[NNN]]), 
+        group.by = "sort_clusters",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 10.65))+ scale_y_discrete(limits=rev) + 
+  labs(title=paste0("DMV Phox2b+Chat+, check local markers of ",NNN), y = "NatMetab2021")
+
+  
+  
+}
+
+check.local.plot
+```
+
+
+
+```{r}
+markers.ref_t120.table <- read.csv("I:/Shared_win/projects/20251020_10x_ZXR/analysis_plus.nuc/ref.DMV/DMV_ref.Neuron2021.top_markers.csv")
+markers.ref_t120.table[1:5,]
+```
+
+```{r}
+table(markers.ref_t120.table$cluster)
+```
+
+```{r}
+ref.markers.stat <- data.frame(sig.markers =table(markers.ref_t120.table$cluster))
+colnames(ref.markers.stat) <- c("ref.DMV","sig.markers")
+ref.markers.stat
+```
+
+
+
+```{r}
+ref.clusters <- unique(markers.ref_t120.table$cluster)
+ref.clusters
+```
+
+
+```{r}
+score.clusters <- paste0("score.",ref.clusters)
+score.clusters
+```
+
+```{r include=FALSE}
+memory.limit(size=130948)
+```
+
+
+```{r}
+for(ii in 1:length(ref.clusters)){
+  
+  dmv.seur <- add_geneset_score(obj = dmv.seur,
+                                geneset = (markers.ref_t120.table %>% filter(cluster == ref.clusters[ii]) )$gene,
+                                setname = score.clusters[ii])
+  
+}
+```
+
+
+```{r fig.height=5.5, fig.width=6, message=FALSE, warning=FALSE}
+# gene list from DMV Phox2b+Chat+ top markers
+
+
+pp.score <- DotPlot(dmv.seur, features = score.clusters, group.by = "sort_clusters",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.65))+ scale_y_discrete(limits=rev) + 
+  labs(title="ref.DMV sig.markers from Neuron2021", y = "NatMetab2021")
+pp.score 
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/DMV/dotplot.score_Neuron2021.DMV_Phox2bChat.pdf",
+       width = 6, height = 5.5,
+       plot = pp.score)
+```
+
+
+
+
+```{r}
+#saveRDS(dmv.seur, "./GSE166649.dmv_sort.rds")
+dmv.seur <- readRDS("./GSE166649.dmv_sort.rds")
+dmv.seur
+```
+
+
+```{r}
+check.m <- c("Phox2b","Chat","Kdm6b",
+             "Cck","Pdyn","Nppb","Grp",
+             "Trpv1","Gm4881")
+
+local.n <- list(n0=c("Grm8","Cdh8","Pappa","Ephb1",
+                     "Col5a1","Cdh17","Sctr","Ccbe1",
+                     "Grm1","Cdh4","Pou6f2","Nos1"),
+  
+                n1=c("Nell1","Zfp536","Ssbp2","Synpr",
+                     "Fmn1","Cyyr1","Zmat4","Trpc7",
+                     "Dach1","Hif","Lemd1","Mef2c"),
+                
+                n2=c("Pcdh15","Sdk1","Lcorl","Cdh12",
+                     "Rasgef1b","Cer2","Xkr4","Nwd2",
+                     "Pde4d","Lama2","Ptprt","Plscr4",
+                     "Htr4","Pip4k2a","Adam12","Phactr2",
+                     "Hcn1","Tafa2","Npffr2","Cdh18",
+                     "Pbx1","Trpm3","Cntnap4","Adamts3"),
+                     
+                n3=c("Dgkg","A4galt","Ano2","Mid1",
+                     "Slc35f1","Slc35f4","Gabrb2","Tbx20",
+                     "Hoxc4","Acsl4","Rgs6","Npy2r"),                     
+                     
+                n4=c("Bmpr1b","Mctp1","Adamts2","Syt10",
+                     "Ghr","Hs3st4","Pvt1","Sorcs3",
+                     "Pcdh17","Ano3","Met","Lrtm1"),
+                
+                n5=c("Scg2","Tmem132d","Vstm2a","Itga8",
+                     "Gal","Syt6","Pmfbp1","Neto2"),                
+                
+                n6=c("Mndal","Kitl","Pdgfd","Eya1",
+                     "Uts2b","Chrm3","Lhfpl2","Plpp4"),                
+                
+                n7=c("Creb5","Pde7b","D5Ertd615e","Palld",
+                     "Has2os","Serpinb7","Col6a3","Col12a1",
+                     "Lifr","Cyp26b1","Pappa2","Unc13c"),
+                
+                n8=c("Cpne8","Pcdh11x","Tcf4","Htr2c",
+                     "Kctd8","Dach2","Ncam2","Kirrel3",
+                     "Isl1","Igf1","Tacr3","Pde1a"),
+                
+                n9=c("Sorcs1","Arpp21","Etl4","cntn3",
+                     "Erbb4","Inpp4b","Car10","Kcnab1",
+                     "Dpp10","Reln","Col16a1","Col4a2")
+                
+         )
+
+                
+                     
+```
+
+
+```{r}
+dmv.seur$sort_new <- factor(dmv.seur$seurat_clusters,
+                            levels = c(4,
+                                       3,10,
+                                       12,6,0,
+                                       5,8,
+                                       1,
+                                       11,
+                                       2,7,9))
+```
+
+
+```{r fig.width=20, fig.height=6}
+DotPlot(dmv.seur, features = c(check.m,
+                              as.vector(unlist(local.n ))), 
+        group.by = "sort_new",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + 
+  labs(title=paste0("check local markers of ","Phox2b+Chat+"), y = "local Phox2b+Chat+")
+```
+
+
+
+
+
+```{r}
+score.new <- paste0("score.",names(local.n))
+score.new
+```
+
+
+
+```{r}
+for(ii in 1:length(local.n)){
+  
+  dmv.seur <- add_geneset_score(obj = dmv.seur,
+                                geneset = local.n[[ii]],
+                                setname = score.new[ii])
+
+}
+```
+
+
+```{r}
+dmv.seur$Anno_new <- as.character(dmv.seur$seurat_clusters)
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(4)] <- "N0"
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(3,10)] <- "N1"
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(12,6,0)] <- "N2"
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(5,8)] <- "N3"
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(1)] <- "N4"
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(11)] <- "N5"
+dmv.seur$Anno_new[dmv.seur$Anno_new %in% c(2,7,9)] <- "N9"
+
+
+dmv.seur$Anno_new <- factor(dmv.seur$Anno_new)
+```
+
+
+
+```{r fig.width=10.35,fig.height=4.5}
+pp.umap2 <- DimPlot(dmv.seur, reduction = "umap", label = F, label.size = 3.3, repel = T, group.by = "Anno_new") +
+  DimPlot(dmv.seur, reduction = "umap", label = T, label.size = 5.3, group.by = "seurat_clusters")
+pp.umap2
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("I:/Shared_win/projects/20251020_10x_ZXR/figure20260127.Phox2bChat/2.NatMetab2021/Phox2bChat.NatMetab2021.umap.pdf",
+       width = 10.35, height = 4.5,
+       pp.umap2)
+```
+
+
+
+```{r fig.width=20, fig.height=4.8}
+pp.dot1 <- DotPlot(dmv.seur, features = c(check.m,
+                              as.vector(unlist(local.n ))), 
+        group.by = "Anno_new",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + 
+  labs(title=paste0("check local markers of ","Phox2b+Chat+"), y = "NatMetab2021 Phox2b+Chat+")
+pp.dot1
+```
+
+
+
+
+```{r fig.width=7.2, fig.height=3.6}
+DotPlot(dmv.seur, features = c(check.m,
+                              score.new), 
+        group.by = "sort_new",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 11.15))+ scale_y_discrete(limits=rev) + 
+  labs(title=paste0("check local markers of ","Phox2b+Chat+"), y = "NatMetab2021")
+```
+
+```{r fig.width=7.2, fig.height=3.6}
+pp.dot2 <- DotPlot(dmv.seur, features = c(check.m,
+                              score.new), 
+        group.by = "Anno_new",assay = "RNA",
+        cols = c("midnightblue","darkorange1")) + scale_color_gradientn(colours = material.heat(100)) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 11.15))+ scale_y_discrete(limits=rev) + 
+  labs(title=paste0("check local markers of ","Phox2b+Chat+"), y = "NatMetab2021")
+pp.dot2
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("I:/Shared_win/projects/20251020_10x_ZXR/figure20260127.Phox2bChat/2.NatMetab2021/Phox2bChat.NatMetab2021.dotplot1.pdf",
+       width = 20,height = 4.8,
+       pp.dot1)
+
+ggsave("I:/Shared_win/projects/20251020_10x_ZXR/figure20260127.Phox2bChat/2.NatMetab2021/Phox2bChat.NatMetab2021.dotplot2.pdf",
+       width = 7.2,height = 3.6,
+       pp.dot2)
+
+```
+
+```{r}
+stat1 <- table(dmv.seur@meta.data[,c("orig.ident","Anno_new")])
+stat1 <- stat1[rowSums(stat1)>0,]
+stat1
+```
+
+
+```{r}
+#write.csv(stat1,"I:/Shared_win/projects/20251020_10x_ZXR/figure20260127.Phox2bChat/2.NatMetab2021/Phox2bChat.NatMetab2021.stat.csv")
+```
+
+
+
+
+
+
+
+

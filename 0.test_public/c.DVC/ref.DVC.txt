@@ -1,0 +1,19 @@
+GSE166649          
+Mette Q. Ludwig et al. NatureMetabolism2021            
+A genetic map of the mouse dorsal vagal complex and its role in obesity                                  
+                         
+GSE172411/SCP1345                          
+Jenkang Tao et al. Neuron2021                   
+Highly selective brain-to-gut communication via genetically defined vagus neurons                               
+                     
+GSE206144                 
+Anoj Ilanges et al. Nature2022                               
+Brainstem ADCYAP1+ neurons control multiple aspects of sickness behaviour                
+                    
+SCP2773               
+Cecilia Hes et al. Elife2025             
+A unified rodent atlas reveals the cellular complexity and evolutionary divergence of the dorsal vagal complex                   
+(their Phox2b+Chat+ more like ours)                             
+                  
+
+

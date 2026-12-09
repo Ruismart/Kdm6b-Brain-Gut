@@ -1,0 +1,1742 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# GSE166649 snRNA                
+
+
+```{r message=FALSE, warning=FALSE}
+source("/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load expression mtx    
+
+
+```{r}
+## 3G+ txt file, this takes too much time to load
+#mat.unnorm <- read.csv("../snRNA/GSE166648_snRNA_unnormdata.csv", row.names = 1)
+#mat.unnorm[1:5,1:5]
+```
+
+
+```{r}
+# using fread to speed up
+mat.unnorm <- data.table::fread("../snRNA/GSE166648_snRNA_unnormdata.csv", showProgress = T, nThread = 8)
+mat.unnorm <- data.frame(mat.unnorm)
+
+rownames(mat.unnorm) <- mat.unnorm$V1
+mat.unnorm <- mat.unnorm[,2:ncol(mat.unnorm)]
+mat.unnorm[1:5,1:5]
+```
+
+```{r}
+dim(mat.unnorm)
+```
+
+```{r}
+gc()
+```
+
+
+```{r}
+df.meta <- read.csv("../snRNA/GSE166648_snRNA_metadata.csv", row.names = 1)
+
+rownames(df.meta) <- paste0("X",rownames(df.meta))
+#df.meta
+```
+
+```{r}
+dim(df.meta)
+```
+
+```{r}
+sum(colnames(mat.unnorm)==rownames(df.meta))
+```
+
+```{r}
+table(df.meta$sample)
+```
+
+```{r}
+names(table(df.meta$sample))
+sp.ctl <- grep("W",names(table(df.meta$sample)),value = T)
+sp.ctl
+```
+
+
+```{r}
+## don't run this line, would crash the process, don't know why
+#idx.ctl <- df.meta$sample %in% grep("W",names(table(df.meta$sample)),value = T)
+```
+
+
+```{r}
+#sum(idx.ctl)
+```
+
+```{r}
+gc()
+```
+
+
+```{r}
+#mat.ctl <- mat.unnorm[,idx.ctl]
+#meta.ctl <- df.meta[idx.ctl,]
+```
+
+
+```{r}
+#rm(mat.unnorm)
+#rm(df.meta)
+```
+
+
+## GEX                  
+
+
+```{r}
+GEX.seur <- CreateSeuratObject(counts = mat.unnorm,
+                               min.cells = 3,
+                               min.features = 200,
+                               project = "DVC")
+GEX.seur
+```
+
+```{r}
+head(GEX.seur@meta.data)
+```
+
+
+
+```{r}
+head(df.meta)
+```
+
+
+```{r}
+dim(GEX.seur)
+sum(rownames(GEX.seur@meta.data)==rownames(df.meta))
+```
+
+```{r}
+GEX.seur$sample <- df.meta$sample
+GEX.seur$celltype.ol <- df.meta$cell.type
+GEX.seur$subtype.ol <- df.meta$neuronal.subtype
+```
+
+
+```{r}
+rm(mat.unnorm)
+rm(df.meta)
+```
+
+
+```{r}
+gc()
+```
+
+```{r}
+table(GEX.seur$sample)
+```
+
+```{r}
+sp.ctl
+```
+
+
+### ctl only               
+
+```{r}
+GEX.seur
+```
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = sample %in% sp.ctl)
+GEX.seur
+```
+
+```{r}
+gc()
+```
+
+### filtering    
+
+#### MT genes   
+```{r}
+grep("^mt-",rownames(GEX.seur),value = T)
+```
+
+```{r fig.width=9, fig.height=4}
+MT_gene <- grep("^mt-",rownames(GEX.seur),value = T)
+GEX.seur[["percent.mt"]] <- PercentageFeatureSet(GEX.seur, features = MT_gene)
+
+RB_gene <- grep("^Rps|^Rpl",rownames(GEX.seur),value = T)
+GEX.seur[["percent.rb"]] <- PercentageFeatureSet(GEX.seur, features = RB_gene)
+
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+```{r}
+table(GEX.seur$sample)
+```
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb")
+plota + plotb + plotc
+```
+
+
+#### filtering        
+
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = percent.mt < 3 & nFeature_RNA > 200 & nFeature_RNA < 5400 & nCount_RNA < 20000)
+GEX.seur
+```
+
+```{r fig.width=9, fig.height=4}
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+```{r}
+table(GEX.seur$sample)
+```
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb")
+plota + plotb + plotc
+```
+
+
+#### check cellcycle       
+```{r}
+s.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$s.genes))
+g2m.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$g2m.genes))
+
+GEX.seur <- CellCycleScoring(GEX.seur,
+                             s.features = s.genes,
+                             g2m.features = g2m.genes)
+```
+
+```{r fig.width=7.2, fig.height=4.2}
+VlnPlot(GEX.seur, features = c("S.Score", "G2M.Score"), group.by = "orig.ident", 
+    ncol = 2, pt.size = 0.1)
+```
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- GEX.seur
+
+GEX.seur.cc <- NormalizeData(GEX.seur.cc)
+GEX.seur.cc <- FindVariableFeatures(GEX.seur.cc)
+GEX.seur.cc <- ScaleData(GEX.seur.cc)
+Idents(GEX.seur.cc) <- "Phase"
+RidgePlot(GEX.seur.cc, features = c("Pcna", "Top2a", "Mcm6", "Mki67"), ncol = 2)
+```
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- RunPCA(GEX.seur.cc, features = c(s.genes, g2m.genes))
+DimPlot(GEX.seur.cc, reduction = 'pca')
+```
+
+### Markers and Clusters            
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+
+```{r message=FALSE, warning=FALSE,fig.width=12,fig.height=5}
+GEX.seur <- FindVariableFeatures(GEX.seur, selection.method = "vst", nfeatures = 1500)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(GEX.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur), 200)
+```
+
+
+#### PCA       
+
+```{r}
+grep("-|\\.",rownames(GEX.seur),value = T)
+```
+
+
+
+```{r}
+# exclude MT genes  and more 
+
+#DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^Gm|^Hist",rownames(GEX.seur),value = T)
+
+DIG <- grep("-|\\.|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|Lars2|Jun|Fos|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AC|^AA|^AW|^BC|^Gm|^Hist|Rik$|-ps",
+            rownames(GEX.seur),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+VariableFeatures(GEX.seur) <- setdiff(VariableFeatures(object = GEX.seur),
+                                                c(MT_gene,
+                                                  DIG, 
+                                                  CC_gene) )
+
+GEX.seur <- RunPCA(GEX.seur, features = VariableFeatures(GEX.seur))
+```
+
+```{r message=FALSE, include=FALSE, paged.print=FALSE}
+options(max.print = 5000000)
+```
+
+```{r}
+length(VariableFeatures(object = GEX.seur))
+VariableFeatures(object = GEX.seur)[1:500]
+```
+
+```{r fig.width=11,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+```{r fig.width=12,fig.height=15}
+DimHeatmap(GEX.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur,ndims = 50)
+```
+
+```{r}
+PCs <- 1:25
+GEX.seur <- FindNeighbors(GEX.seur, dims = PCs, k.param = 20)
+GEX.seur <- FindClusters(GEX.seur, method = 'igraph' ,resolution = 2)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+GEX.seur <- RunTSNE(GEX.seur, dims=PCs, complexity = 100)
+GEX.seur <- RunUMAP(GEX.seur, dims=PCs, n.neighbors = 20, seed.use = 145)
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T)
+```
+
+```{r fig.width=7.6,fig.height=6}
+FeaturePlot(GEX.seur, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+```{r  fig.width=12, fig.height=6.4}
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', 
+        group.by = "orig.ident", split.by = "orig.ident", 
+        ncol = 4)
+``` 
+
+```{r  fig.width=12.45, fig.height=6.4}
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "orig.ident", 
+        ncol = 4)
+``` 
+
+
+#### check markers              
+
+```{r}
+# markers from paper fig.2
+marker.p <- c(# main celltype
+              "Ntsr2",     # Astrocyte
+              "Slc38a5",    # Endothelial
+              "Ccdc153",    # Ependymal
+              "C1qa",     # Microglia
+              "Mag",      # Oligodendrocyte
+              "Cspg4",    # OPC
+              "Wt1",      # Tanycyte-like
+              "Lum",      # VLMC
+              
+              # neuron subtype
+              "Chat","Slc32a1","Slc17a6","Th",
+              "Ddc","Dbh","Slc38a11","Aox1",
+              "Tbx3","Ebf3","Ankfn1","Kcnab3",
+              "Ccbe1","Pax5","Htr7","Pkhd1l1",
+              "Sox6","Abi3bp","Dkk2","Casr",
+              "Sctr","Arhgap28","Gpc3","Nxph2",
+              "Eya1","Olfr78","Grpr","Pde6c",
+              "Colq","Asb4","Col6a5",
+              
+              # local added
+              "Actl6b","Phox2b","Kdm6b",
+              "Snap25","Plp1","Sox10",
+              "Gfap","Mog","Pdgfra","Dcn",
+              "Col1a1","Col1a2","Pecam1","Vwf",
+              "Lyve1","Ptprc","Cd3d","Cd19",
+              "P2ry12","Cx3cr1"
+              )
+
+
+
+```
+
+
+```{r fig.height=7.2, fig.width=12.5, message=FALSE, warning=FALSE}
+DotPlot(GEX.seur, features = marker.p, group.by = "seurat_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r}
+table(GEX.seur$celltype.ol)
+table(GEX.seur$subtype.ol)
+```
+
+```{r fig.width=12.35,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.5, repel = T, group.by = "celltype.ol") +
+  DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+
+```{r fig.width=12.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.5, repel = T, group.by = "celltype.ol") +
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "orig.ident")
+```
+
+```{r fig.height=4.5, fig.width=12, message=FALSE, warning=FALSE}
+DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.5, repel = T, group.by = "subtype.ol") + #geom_text_repel(max.overlaps=500) +
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "orig.ident")
+```
+
+
+
+
+```{r fig.height=3.5, fig.width=12.5}
+DotPlot(GEX.seur, features = marker.p, group.by = "celltype.ol",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+```{r}
+gc()
+```
+
+
+```{r}
+#saveRDS(GEX.seur, "GSE166649.snRNA.seur.tmp.rds")
+#GEX.seur <- readRDS("./GSE166649.snRNA.seur.tmp.rds")
+GEX.seur
+```
+
+
+```{r}
+#
+GEX.seur$sort_clusters <- factor(as.character(GEX.seur$seurat_clusters),
+                                 levels = c(# neuron
+                                            15,14,8,1,27,25, 9,20,26,
+                                            0,2,30,18,6,32,11,10,3,
+                                            12, 13,23,24, # Chat+
+                                            
+                                            # OPC
+                                            17,
+                                            # Olig
+                                            16,4,
+                                            # Ast
+                                            19,7,5,
+                                            # Tanycyte-like
+                                            21,
+                                            # Ependymal
+                                            22,
+                                            # Endothelial
+                                            28,
+                                            # MIA
+                                            31,
+                                            # VLMC
+                                            29
+                                            ))
+
+```
+
+
+```{r fig.height=6.5, fig.width=12.5}
+DotPlot(GEX.seur, features = marker.p, group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=10.5, fig.width=12.5, message=FALSE, warning=FALSE}
+VlnPlot(GEX.seur,features = c("Actl6b","Chat","Phox2b","Kdm6b","Snap25"), 
+        group.by = "sort_clusters", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               )
+```
+
+
+```{r fig.height=10.5, fig.width=12.5, message=FALSE, warning=FALSE}
+VlnPlot(GEX.seur,features = c("Ptgds","Gabrr2","Cdkn1a","Lcat","Snap25"), 
+        group.by = "sort_clusters", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               )
+```
+
+
+##  check           
+
+
+```{r fig.height=3.9, fig.width=13.5}
+DotPlot(GEX.seur, features = c(marker.p,
+                               "Ptgds","Gabrr2","Plin4","Slc1a1",
+                               "Dapk1","Cdkn1a","Cirbp",#"Rps6kp1",
+                               "Top2a","Mki67",
+                               "Smad3",#"Sox6",
+                               "Frzb","Gak",
+                               "Lcat","Cyp27a1","Shtn1","Nrp1",
+                               "Calr"), scale = F,
+        group.by = "celltype.ol",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.width=12, fig.height=12.5}
+FeaturePlot(GEX.seur, features = c( "Slc32a1","Slc17a6",
+                                    "Ptgds","Gabrr2","Plin4","Slc1a1",
+                                    "Dapk1","Cdkn1a","Cirbp","Smad3",
+                                     "Top2a","Mki67","Sox6","Frzb",
+                                     
+                                     "Gak", "Lcat","Cyp27a1","Shtn1",
+                                     "Nrp1","Calr"
+                               ),ncol=4, cols = c("lightgrey","red"))
+```
+
+```{r fig.width=6, fig.height=12.5}
+FeaturePlot(GEX.seur, features = c( "Actl6b","Snap25",
+                                    "Phox2b","Kdm6b",
+                                    "Chat","Ddc",
+                                    "Aox1","Slc38a11",
+                                    "Pde6c","Kcnab3"
+                               ),ncol=2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=6, fig.height=5}
+FeaturePlot(GEX.seur, features = c( "Slc32a1","Slc17a6",
+                                    "Cck","Pdyn"
+                               ),ncol=2, cols = c("lightgrey","red"))
+```
+
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Actl6b","Phox2b",
+                                   "Chat","Kdm6b"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Cck","Trpv1","Pdyn","Grp"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Nppb","Adcyap1","Gabrr1","Gabrr2"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Snap25","Phox2b","Chat","Kdm6b"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Plp1","Sox10","Pdgfra","Sox6"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Ntsr2","Slc38a5","Ccdc153","C1qa"), ncol = 2, cols = c("lightgrey","red"))
+FeaturePlot(GEX.seur, features = c("Mag","Cspg4","Wt1","Lum"), ncol = 2, cols = c("lightgrey","red"))
+
+FeaturePlot(GEX.seur, features = c("Wt1","Wif1","Slc22a3","Cdon"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Slc32a1","Slc17a6","Chat","Aox1"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Th","Ddc","Dbh","Chat"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=8, fig.height=3.5}
+VlnPlot(GEX.seur, features = c("Gabrr2"), group.by = "seurat_clusters") + NoLegend()
+```
+
+
+```{r fig.width=8, fig.height=6.5}
+VlnPlot(GEX.seur, features = c("Pdyn","Cck"), group.by = "seurat_clusters", ncol = 1) + NoLegend()
+```
+
+```{r fig.width=8, fig.height=3.5}
+VlnPlot(GEX.seur, features = c("Atf3"), group.by = "seurat_clusters") + NoLegend()
+```
+
+
+```{r fig.height=3.5, fig.width=12.5}
+DotPlot(GEX.seur, features = c(marker.p,"Atf3","Vcam1","Icam1"), group.by = "celltype.ol",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) + labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+## check new        
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Glp1r","Calcr","Kl","Nme5"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(GEX.seur, features = c("Grpr","Casr","Bdnf","Mc4r"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+
+
+## neuron only              
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+
+```{r}
+neur.seur <- subset(GEX.seur, subset = celltype.ol == "Neurons" & UMAP_1 > -3.3)
+neur.seur
+```
+
+
+```{r fig.width=12.35,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, label.size = 3.5, repel = T, group.by = "celltype.ol") +
+  DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+
+```{r fig.width=11.35,fig.height=4.5}
+DimPlot(neur.seur, reduction = "umap", label = T, label.size = 3.5, repel = T, group.by = "celltype.ol") +
+  DimPlot(neur.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+```{r fig.width=11.68,fig.height=4.5}
+DimPlot(neur.seur, reduction = "umap", label = T, label.size = 3.5, repel = T, group.by = "subtype.ol") +
+  DimPlot(neur.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+
+### re-clustering        
+
+
+#### PCA          
+
+
+```{r}
+# exclude MT genes  and more 
+
+#DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^Gm|^Hist",rownames(neur.seur),value = T)
+
+DIG <- grep("-|\\.|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|Lars2|Jun|Fos|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AC|^AA|^AW|^BC|^Gm|^Hist|Rik$|-ps",
+            rownames(neur.seur),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+VariableFeatures(neur.seur) <- setdiff(VariableFeatures(object = neur.seur),
+                                                c(MT_gene,
+                                                  DIG, 
+                                                  CC_gene) )
+
+neur.seur <- RunPCA(neur.seur, features = VariableFeatures(neur.seur))
+```
+
+```{r message=FALSE, include=FALSE, paged.print=FALSE}
+options(max.print = 5000000)
+```
+
+```{r}
+length(VariableFeatures(object = neur.seur))
+VariableFeatures(object = neur.seur)[1:500]
+```
+
+```{r fig.width=11,fig.height=4.5}
+DimPlot(neur.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(neur.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+```{r fig.width=12,fig.height=15}
+DimHeatmap(neur.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(neur.seur,ndims = 50)
+```
+
+```{r}
+PCs <- 1:16
+neur.seur <- FindNeighbors(neur.seur, dims = PCs, k.param = 10)
+neur.seur <- FindClusters(neur.seur, method = 'igraph' ,resolution = 2)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+#neur.seur <- RunTSNE(neur.seur, dims=PCs, complexity = 100)
+neur.seur <- RunUMAP(neur.seur, dims=PCs, n.neighbors = 20, min.dist = 0.25, seed.use = 145)
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(neur.seur, reduction = "tsne", label = T) + DimPlot(neur.seur, reduction = "umap", label = T)
+```
+
+```{r fig.width=7.6,fig.height=6}
+FeaturePlot(neur.seur, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+```{r  fig.width=12, fig.height=6.4}
+DimPlot(neur.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', 
+        group.by = "orig.ident", split.by = "orig.ident", 
+        ncol = 4)
+``` 
+
+```{r  fig.width=12.45, fig.height=6.4}
+DimPlot(neur.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "orig.ident", 
+        ncol = 4)
+``` 
+
+
+```{r}
+neur.seur$subtype.ol <- factor(neur.seur$subtype.ol,
+                               levels = c(paste0("Chat",1:3),
+                                          paste0("GABA",1:7),
+                                          paste0("Glu",1:15)))
+```
+
+
+```{r fig.width=12,fig.height=4.5}
+DimPlot(neur.seur, reduction = "umap", label = T, label.size = 3.3, repel = T, group.by = "subtype.ol") +
+  DimPlot(neur.seur, reduction = "umap", label = T, group.by = "seurat_clusters")
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/umap.neuron_clusters.pdf",
+       width = 12, height = 4.5,
+       plot = DimPlot(neur.seur, reduction = "umap", label = T, label.size = 3.3, repel = T, group.by = "subtype.ol") +
+  DimPlot(neur.seur, reduction = "umap", label = T, group.by = "seurat_clusters"))
+```
+
+
+
+```{r  fig.width=12.45, fig.height=6.4}
+DimPlot(neur.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "subtype.ol", split.by = "orig.ident", 
+        ncol = 4)
+``` 
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/umap.neuron_split.pdf",
+       width = 12.45, height = 6.4,
+       DimPlot(neur.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "subtype.ol", split.by = "orig.ident", 
+        ncol = 4))
+```
+
+
+
+```{r}
+#saveRDS(neur.seur, "./GSE166649.neur_ini.rds")
+```
+
+
+
+### test            
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Snap25","Phox2b","Chat","Kdm6b"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Plp1","Sox10","Pdgfra","Sox6"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Ttr","Krt18","Kl","Nme5"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Glp1r","Calcr","Kl","Nme5"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Ntsr2","Slc38a5","Ccdc153","C1qa"), ncol = 2, cols = c("lightgrey","red"))
+FeaturePlot(neur.seur, features = c("Mag","Cspg4","Wt1","Lum"), ncol = 2, cols = c("lightgrey","red"))
+
+FeaturePlot(neur.seur, features = c("Wt1","Wif1","Slc22a3","Cdon"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Slc32a1","Slc17a6","Chat","Aox1"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Th","Ddc","Dbh","Chat"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Glp1r","Calcr","Gfral","Ramp3"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Grpr","Casr","Bdnf","Mc4r"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Eya1","Casr","Bdnf","Mc4r"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+
+```{r fig.height=12.5, fig.width=8.5, message=FALSE, warning=FALSE}
+pp.vln1 <- VlnPlot(neur.seur,features = c("Actl6b","Chat","Phox2b","Kdm6b","Snap25"), 
+        group.by = "subtype.ol", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               )
+pp.vln1
+```
+
+```{r fig.height=12.5, fig.width=8.5, message=FALSE, warning=FALSE}
+pp.vln2 <- VlnPlot(neur.seur,features = c("Gad1","Gad2","Slc6a5","Slc17a6","Ddc"), 
+        group.by = "subtype.ol", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               )
+pp.vln2
+```
+
+
+```{r fig.height=12.5, fig.width=8.5, message=FALSE, warning=FALSE}
+pp.vln3 <- VlnPlot(neur.seur,features = c("Slc18a2","Sst","Npy","Cck","Slc5a7"), 
+        group.by = "subtype.ol", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               )
+pp.vln3
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/violin.check_markers.1.pdf",
+       width = 8.5, height = 12.5,
+       plot = pp.vln1)
+ggsave("./figure20260114/violin.check_markers.2.pdf",
+       width = 8.5, height = 12.5,
+       plot = pp.vln2)
+ggsave("./figure20260114/violin.check_markers.3.pdf",
+       width = 8.5, height = 12.5,
+       plot = pp.vln3)
+```
+
+
+
+
+#### Neuron2021-GSE172411              
+
+```{r fig.width=11.25, fig.height=10}
+FeaturePlot(neur.seur, features = c("Calca","Cck","Trpv1","Nppb"), ncol = 2, cols = c("lightgrey","red"))
+FeaturePlot(neur.seur, features = c("Atf3","Gm4881","Pdyn","Grp"), ncol = 2, cols = c("lightgrey","red"))
+```
+
+
+## all markers                  
+
+
+```{r}
+neur.seur$sort_clusters <- factor(neur.seur$seurat_clusters,
+                                  levels = c(30,9,21,25,   # Chat1/3
+                                             16,24,     # Chat2
+                                             
+                                             0,5,1,    # GABA1    
+                                                #including  Glu13/14/15
+                                             10,4,     # GABA3/1
+                                             13,       # GABA6/1
+                                             3,        # GABA4
+                                             14,29,     # GABA5
+                                             2,8,      # GABA2
+                                             
+                                             26,   # Glu9
+                                             23,15,28,     # Glu1       
+                                             19,    # Glu10
+                                             6,7,   # Glu4/5
+                                             12,    # Glu2
+                                             27,20,18,   # Glu6/3/7
+                                             17,11,      # Glu2/11
+                                             22,         # Glu8
+                                             
+                                             31     # Glu12             
+                                             
+                                             ))
+```
+
+
+
+
+```{r}
+table(neur.seur@meta.data[,c("subtype.ol","seurat_clusters")])
+```
+
+
+```{r}
+table(neur.seur@meta.data[,c("subtype.ol","sort_clusters")])
+```
+
+
+```{r fig.width=11.8, fig.height=6.4}
+
+test.table <- table(neur.seur@meta.data[,c("subtype.ol","sort_clusters")])
+
+pheatmap::pheatmap(test.table,
+                   main = "Cell Count (local clusters for GSE166649)",
+      #gaps_row = c(3,5,6),
+      #gaps_col = c(7,12,15),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.0f", legend = F)
+
+pheatmap::pheatmap(t(100*rowRatio(t(test.table))),
+                   main = "Cell Ratio (local clusters for GSE166649)",
+      #gaps_row = c(3,5,6),
+      #gaps_col = c(7,12,15),
+                   cluster_rows = F, cluster_cols = F, display_numbers = T, number_format = "%.1f", legend = F)
+
+```
+
+
+```{r}
+#saveRDS(neur.seur, "./GSE166649.neur_sort.rds")
+neur.seur <- readRDS("./GSE166649.neur_sort.rds")
+neur.seur
+```
+
+
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(neur.seur) <- "sort_clusters"
+
+
+#neur.markers.pre <- FindAllMarkers(neur.seur, only.pos = TRUE, min.pct = 0.05,
+#                                  test.use = "MAST",
+#                                  #test.use = "wilcox",
+#                                  logfc.threshold = 0.1)
+neur.markers.pre <- read.table("public.DVC.NatMetab2021_GSE166649.All_sort.markers.csv", header = TRUE, sep = ",")
+#neur.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(neur.markers.pre, 
+            "public.DVC.NatMetab2021_GSE166649.All_sort.markers.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+
+```{r}
+neur.markers.pre$cluster <- factor(as.character(neur.markers.pre$cluster),
+                          levels = levels(neur.seur$sort_clusters))
+
+markers.pre_t60 <- (neur.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|mt-|Gm",neur.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 60, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t120 <- (neur.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|Gm",neur.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t240 <- (neur.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|mt-|Gm",neur.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 240, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r}
+nnn=1383
+nnn/60
+nnn/62
+nnn/63
+nnn/64
+nnn/65
+```
+
+
+```{r fig.width=10.4, fig.height=12.4}
+
+pp.t120 <- list()
+
+for(i in 1:23){
+pp.t120[[i]] <- DotPlot(neur.seur, features = rev(markers.pre_t120[(60*i-59):(60*i)]))  + coord_flip() + 
+           theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6))
+}
+
+pp.t120
+```
+
+
+
+```{r eval=FALSE, include=FALSE}
+for(ii in 1:23){
+  if(ii < 10){
+    jj <- paste0("0",ii)
+  }else{
+    jj <- ii
+  }
+  
+  
+png(filename = paste0("top.markers/top120.sort_All/top120.sort_All.",jj,".png"),
+    width = 720, height = 855, units = "px", type = "cairo")
+
+print(pp.t120[[ii]])
+
+dev.off()
+  
+}
+
+```
+
+
+```{r}
+markers.table_t120 <- (neur.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.01 & gene %in% grep("Rps|Rpl|Gm",neur.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))
+#markers.table_t120
+```
+
+
+```{r}
+#write.csv(markers.table_t120,"./top.markers/public.DVC.NatMetab2021_GSE166649.All_sort.markers_top120.csv")
+```
+
+
+
+
+### ref.markers                     
+
+
+```{r}
+ref.m1 <- c(# neuron subtype
+              "Chat","Slc32a1","Slc17a6","Th",
+              "Ddc","Dbh","Slc38a11","Aox1",
+              "Tbx3","Ebf3","Ankfn1","Kcnab3",
+              "Ccbe1","Pax5","Htr7","Pkhd1l1",
+              "Sox6","Abi3bp","Dkk2","Casr",
+              "Sctr","Arhgap28","Gpc3","Nxph2",
+              "Eya1","Olfr78","Grpr","Pde6c",
+              "Colq","Asb4","Col6a5")
+
+ref.m2 <- c("Glp1r","Gfral","Calcr","Ramp3",
+            "Gipr","Gcg","Lepr","Cckar",
+            "Cckbr","Cck","Mc4r","Bdnf")
+
+ref.m3 <- c("Slc17a6",   # Vglut2
+            "Gcg","Tac1","Tac2",
+            "Pdyn","Cartpt","Penk","Npy",
+            "Cck","Adcyap1","Nts","Pomc",
+            "Lepr","Htr3a","Drd1","Dbh",
+            "Slc17a8",     #  Vglut3
+            "Calb1","Calcr","Th")
+```
+
+
+```{r}
+ref.r <- list(NTS=as.vector(unlist(read.table("./ref.markers/ref.NTS.txt"))),
+              AP=as.vector(unlist(read.table("./ref.markers/ref.AP.txt"))))
+ref.r$NTS.200 <- head(ref.r$NTS,200)
+ref.r$AP.200 <- head(ref.r$AP,200)
+
+ref.r$NTS.500 <- head(ref.r$NTS,500)
+ref.r$AP.500 <- head(ref.r$AP,500)
+```
+
+
+```{r}
+memory.limit(size=130948)
+```
+
+
+```{r}
+neur.seur <- add_geneset_score(neur.seur,
+                               geneset = ref.r$NTS,
+                               setname = "score.NTS")
+neur.seur <- add_geneset_score(neur.seur,
+                               geneset = ref.r$NTS.200,
+                               setname = "score.NTS.200")
+neur.seur <- add_geneset_score(neur.seur,
+                               geneset = ref.r$NTS.500,
+                               setname = "score.NTS.500")
+
+neur.seur <- add_geneset_score(neur.seur,
+                               geneset = ref.r$AP,
+                               setname = "score.AP")
+neur.seur <- add_geneset_score(neur.seur,
+                               geneset = ref.r$AP.200,
+                               setname = "score.AP.200")
+neur.seur <- add_geneset_score(neur.seur,
+                               geneset = ref.r$AP.500,
+                               setname = "score.AP.500")
+
+```
+
+
+
+
+
+```{r fig.height=7.2, fig.width=5.1, message=FALSE, warning=FALSE}
+pp.vln4 <- DotPlot(neur.seur, features = c("score.AP.200","score.NTS.200",
+                                "score.AP.500","score.NTS.500",
+                                "score.AP","score.NTS"), 
+        group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.15))+ scale_y_discrete(limits=rev) + labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+pp.vln4
+```
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/sig.AP_NTS.pdf",
+       width = 5.1,height = 7.1,
+       pp.vln4)
+```
+
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+pp.dot1 <- DotPlot(neur.seur, features = ref.m1, group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+pp.dot1
+```
+
+
+```{r fig.height=8, fig.width=7.5, message=FALSE, warning=FALSE}
+pp.dot2 <- DotPlot(neur.seur, features = c("Phox2b","Kdm6b",ref.m1), group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 10.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021") +
+  scale_color_gradientn(colors = material.heat(100))
+pp.dot2
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/dotplot.check_markers.pdf",
+       width = 7.5, height = 8,
+       plot = pp.dot2)
+```
+
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = c("Phox2b","Kdm6b",ref.m1,"Cck"), group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=8, fig.width=9.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = c("Phox2b","Kdm6b",ref.m1,"Cck"), group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+
+
+```{r}
+neur.seur$region <- as.character(neur.seur$subtype.ol)
+
+neur.seur$region[neur.seur$region %in% c(paste0("Chat",1:3),
+                                         paste0("GABA",c(3,12)),
+                                         paste0("Glu",c(12)))] <- "DMV"
+neur.seur$region[neur.seur$region %in% c(#paste0("Chat",1:3),
+                                         paste0("GABA",c(1,2,6)),
+                                         paste0("Glu",c(1:3,5:9,11,13:15)))] <- "NTS"
+neur.seur$region[neur.seur$region %in% c(#paste0("Chat",1:3),
+                                         paste0("GABA",c(4,5,7)),
+                                         paste0("Glu",c(4,10)))] <- "AP"
+
+neur.seur$region <- factor(neur.seur$region,
+                           levels = c("DMV","NTS","AP"))
+```
+
+
+```{r}
+check.seur <- subset(neur.seur, subset = subtype.ol %in% c(paste0("Chat",c(1,3)),
+                                                           paste0("Glu",c(2,5:7,9,11,13))))
+```
+
+
+
+```{r fig.height=6, fig.width=5.5, message=FALSE, warning=FALSE}
+DotPlot(check.seur, features = c("Phox2b","Kdm6b","Chat",
+                                 "Slc17a6","Ddc","Dbh",
+                                 "Slc38a11","Tbx3","Abi3bp",
+                                 "Sctr","Dkk2","Arhgap28","Gpc3","Ebf3",
+                                 "Ankfn1","Eya1","Th","Grpr","Colq"), group.by = "subtype.ol", scale = F,
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021, Phox2b+ subtypes") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+```{r}
+check.seur <- ScaleData(check.seur, features = rownames(check.seur))
+```
+
+
+
+```{r fig.height=6, fig.width=5.5, message=FALSE, warning=FALSE}
+DotPlot(check.seur, features = c("Phox2b","Kdm6b","Chat",
+                                 "Slc17a6","Ddc","Dbh",
+                                 "Slc38a11","Tbx3","Abi3bp",
+                                 "Sctr","Dkk2","Arhgap28","Gpc3","Ebf3",
+                                 "Ankfn1","Eya1","Th","Grpr","Colq"), group.by = "subtype.ol", scale = T,
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021, Phox2b+ subtypes") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r}
+check.seur$new.anno <- factor(paste0(as.character(check.seur$subtype.ol),
+                                     ".",
+                                     as.character(check.seur$region)),
+                              levels = c(paste0("Chat",c(1,3),".DMV"),
+                                         paste0("Glu",c(2,5:7,9,11,13),".NTS")))
+```
+
+
+
+```{r fig.height=6, fig.width=5.5, message=FALSE, warning=FALSE}
+pp0113.a1 <- DotPlot(check.seur, features = c("Phox2b","Kdm6b","Chat",
+                                 "Slc17a6","Ddc","Dbh",
+                                 "Slc38a11","Tbx3","Abi3bp",
+                                 "Sctr","Dkk2","Arhgap28","Gpc3","Ebf3",
+                                 "Ankfn1","Eya1","Th","Grpr","Colq"), group.by = "new.anno", scale = T,
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021, Phox2b+ subtypes") +
+  scale_color_gradientn(colors = material.heat(100))
+pp0113.a1
+```
+
+```{r fig.height=6, fig.width=5.5, message=FALSE, warning=FALSE}
+pp0113.a2 <- DotPlot(check.seur, features = c("Phox2b","Kdm6b","Chat",
+                                 "Slc17a6","Ddc","Dbh",
+                                 "Slc38a11","Tbx3","Abi3bp",
+                                 "Sctr","Dkk2","Arhgap28","Gpc3","Ebf3",
+                                 "Ankfn1","Eya1","Th","Grpr","Colq"), group.by = "new.anno", scale = F,
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021, Phox2b+ subtypes") +
+  scale_color_gradientn(colors = material.heat(100))
+pp0113.a2
+```
+
+
+
+
+
+
+```{r fig.height=2.5, fig.width=4.5, message=FALSE, warning=FALSE}
+pp0113.b1 <- VlnPlot(check.seur,features = c("Phox2b"), 
+        group.by = "new.anno", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp0113.b1
+```
+
+```{r fig.height=2.5, fig.width=4.5, message=FALSE, warning=FALSE}
+pp0113.b2 <- VlnPlot(check.seur,features = c("Kdm6b"), 
+        group.by = "new.anno", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+pp0113.b2
+```
+
+
+```{r fig.height=2.8, fig.width=3, message=FALSE, warning=FALSE}
+pp0113.c1 <- VlnPlot(check.seur,features = c("Phox2b"), 
+        group.by = "region", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("DMV","NTS")),
+                               label.y = c(2.6),
+                               size=2.5
+                               ) & NoLegend()
+pp0113.c1
+```
+
+
+```{r fig.height=2.8, fig.width=3, message=FALSE, warning=FALSE}
+pp0113.c2 <- VlnPlot(check.seur,features = c("Kdm6b"), 
+        group.by = "region", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("DMV","NTS")),
+                               label.y = c(2.8),
+                               size=2.5
+                               ) & NoLegend()
+pp0113.c2
+```
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("./figure20260113/Nat.Met2021.Phox2b_neuron.dotplot1.pdf",
+       width = 5.5, height = 6,
+       plot = pp0113.a1)
+ggsave("./figure20260113/Nat.Met2021.Phox2b_neuron.dotplot2.pdf",
+       width = 5.5, height = 6,
+       plot = pp0113.a2)
+
+#
+ggsave("./figure20260113/Nat.Met2021.Phox2b_neuron.violin_Phox2b.1.pdf",
+       width = 4.5, height = 2.5,
+       plot = pp0113.b1)
+ggsave("./figure20260113/Nat.Met2021.Phox2b_neuron.violin_Kdm6b.1.pdf",
+       width = 4.5, height = 2.5,
+       plot = pp0113.b2)
+
+#
+ggsave("./figure20260113/Nat.Met2021.Phox2b_neuron.violin_Phox2b.2.pdf",
+       width = 3, height = 2.8,
+       plot = pp0113.c1)
+ggsave("./figure20260113/Nat.Met2021.Phox2b_neuron.violin_Kdm6b.2.pdf",
+       width = 3, height = 2.8,
+       plot = pp0113.c2)
+```
+
+
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = c("Phox2b","Kdm6b",ref.m1), group.by = "region",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Nat.Metab.2021") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+
+```{r paged.print=FALSE}
+head(neur.seur@meta.data)
+```
+
+
+```{r}
+
+```
+
+
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = ref.m2, group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = ref.m3, group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = c(ref.m3,
+                                "Pappa2","Vwc2","Gria3","Unc13c",
+                                "Sctr","Cpne8","Kirrel3","Pde1a",
+                                "Sorcs1","Car10","Reln"), group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+```{r fig.height=8, fig.width=8.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = c(ref.m3,
+                                "Phox2b","Chat","Kdm6b",
+                                "D5Ertd615e","Palld","Has2os","Serpinb7","Cyp26b1",
+                                "Pappa2","Vwc2","Gria3","Unc13c",
+                                "Sctr","Cpne8","Kirrel3","Pde1a",
+                                "Sorcs1","Car10","Reln"), group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+
+## check markers               
+
+
+```{r}
+neur.seur <- readRDS("./GSE166649.neur_sort.rds")
+neur.seur
+```
+
+
+
+### Nature.2022         
+
+
+```{r fig.width=4.5, fig.height=3.75}
+FeaturePlot(neur.seur, features = c("Adcyap1"), cols = c("lightgrey","red"))
+```
+
+
+```{r fig.height=2.5, fig.width=8.5, message=FALSE, warning=FALSE}
+VlnPlot(neur.seur,features = c("Adcyap1"), 
+        group.by = "subtype.ol", assay = "RNA", pt.size = 0, ncol = 1) &
+       geom_jitter(alpha=0.15, shape=16, width = 0.3 ,size = 0.12)  &  # set pt.size = 0 in VlnPlot        
+       geom_boxplot(outlier.size = 0, fill="white", width=0.3, size=0.1, alpha=0.55) &   # annotate geom_jitter
+  stat_summary(fun=mean, geom="point", shape=18, size=2, color="black", alpha=0.55)& 
+  #ylim(c(0,3.8)) &    # if needed
+  #coord_cartesian(ylim=c(0,3)) &
+  ggpubr::stat_compare_means(aes(lable = ..p.signif..), 
+                               method = "wilcox.test",
+                               comparisons = list(c("",""),
+                                                  c("","")),
+                               label.y = c(3.2,3.2),
+                               size=2.5
+                               ) & NoLegend()
+```
+
+
+
+```{r}
+check.Nat2022 <- c("Slc17a6","Slc32a1","Kcnmb2","Ebf2",
+                   "Penk","Nfib","Dach1","Nell1",
+                   "Prkd1","Pde1a","Col12a1","Gpc3",
+                   "Adcyap1","Gulp1","Kcna1","Mecom",
+                   "Tac1","Pou3f1","Gal","Sox6",
+                   "Svil","Phox2b","Eya1","Fbxl7",
+                   "Ccbe1","Lama1","Glp1r","Calcr",
+                   "Spag16","Rorb","Maf","Brip1",
+                   "Gfral","Mylk","Runx1")
+```
+
+
+```{r fig.height=8, fig.width=6.5, message=FALSE, warning=FALSE}
+DotPlot(neur.seur, features = check.Nat2022, group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="") +
+  scale_color_gradientn(colors = material.heat(100))
+```
+
+
+## DVC markers                 
+
+
+```{r}
+ref.DVC <- read.csv("./ref.markers/ref.DVC.csv", header = T)
+colnames(ref.DVC)[1] <- "Chat1"
+dim(ref.DVC)
+```
+
+```{r}
+head(ref.DVC)
+```
+
+
+```{r}
+for(NN in colnames(ref.DVC)){
+  
+  neur.seur <- add_geneset_score(obj = neur.seur,
+                                 geneset = ref.DVC[,NN],
+                                 setname = paste0("score.",NN),
+                                 Assay = "RNA")
+  
+}
+```
+
+
+```{r}
+score.DVC <- paste0("score.",colnames(ref.DVC))
+score.DVC
+```
+
+```{r fig.height=6, fig.width=8, message=FALSE, warning=FALSE}
+ppDVC.top800 <- DotPlot(neur.seur, features = score.DVC, group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 11.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="NatMetab2021. DVC signatures top800") +
+  scale_color_gradientn(colors = material.heat(100))
+ppDVC.top800
+```
+
+
+
+
+
+```{r eval=FALSE, include=FALSE}
+#
+ggsave("./figure20260114/Natsig.DVC.top800.pdf",
+       width = 8, height = 6,
+       ppDVC.top800
+       )
+
+```
+
+
+
+
+### signature of Elife2025             
+
+
+```{r}
+markers.Elife2025 <- read.csv("I:/Shared_win/projects/202310_Kdm6bEpC/public.DVC/SCP2773/top.markers/public.DVC.Elife2025_SCP2773.sort_layer3.markers_top120.csv")
+markers.Elife2025[1:6,]
+```
+
+
+```{r}
+unique(markers.Elife2025$cluster)
+```
+
+```{r}
+sig.list <- list()
+
+for(NN in unique(markers.Elife2025$cluster)){
+  sig.list[[NN]] <- (markers.Elife2025 %>% filter(cluster == NN))$gene
+}
+
+sig.list
+```
+
+```{r}
+t(as.data.frame(lapply(sig.list, length)))
+```
+
+
+```{r}
+for(NN in names(sig.list)){
+  
+  neur.seur <- add_geneset_score(obj = neur.seur,
+                                 geneset = sig.list[[NN]],
+                                 setname = paste0("score.",NN),
+                                 Assay = "RNA")
+  
+}
+```
+
+
+
+```{r}
+score.sig <- paste0("score.",names(sig.list))
+score.sig
+```
+
+
+```{r fig.height=9, fig.width=8.7, message=FALSE, warning=FALSE}
+ppsig <- DotPlot(neur.seur, features = score.sig, group.by = "subtype.ol",
+        cols = c("midnightblue","darkorange1")) + coord_flip() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 12.15))+ scale_x_discrete(limits=rev) + 
+  labs(title="Elife2025. Neuronal layer3 signatures") +
+  scale_color_gradientn(colors = material.heat(100))
+ppsig
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggsave("./figure20260114/dotplot.score_Elife2025.pdf",
+       width = 9, height = 9.6,
+       plot = ppsig)
+```
+
+
+
+```{r}
+#saveRDS(neur.seur, "./GSE166649.neur_sort.rds")
+```
+
+
+
+
+
+

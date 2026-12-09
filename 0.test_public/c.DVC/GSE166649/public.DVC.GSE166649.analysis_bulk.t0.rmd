@@ -1,0 +1,269 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+# RNAseq downstream analysis
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+#necessary packages and functions  
+source("I:/Shared_win/projects/RNA_normal/analysis.r")
+```
+
+
+## load expression mtx       
+
+
+```{r}
+mat.unnorm <- read.csv("../bulk/GSE166647_bulkRNA_unnormdata.csv", row.names = 1)
+mat.unnorm[1:5,1:5]
+```
+
+
+```{r}
+dim(mat.unnorm)
+```
+
+
+```{r}
+# test fread
+mat.test <- data.table::fread("../bulk/GSE166647_bulkRNA_unnormdata.csv")
+mat.test <- data.frame(mat.test)
+
+rownames(mat.test) <- mat.test$V1
+mat.test <- mat.test[,2:ncol(mat.test)]
+mat.test[1:5,1:5]
+```
+
+```{r}
+dim(mat.test)
+```
+
+
+
+
+```{r}
+df.meta <- read.csv("../bulk/GSE166647_bulkRNA_metadata.csv", row.names = 1)
+#df.meta[1:5,1:5]
+```
+
+```{r}
+dim(df.meta)
+```
+
+```{r}
+sum(colnames(mat.unnorm)==rownames(df.meta))
+```
+
+```{r}
+table(df.meta$treatment)
+```
+
+```{r}
+idx.veh <- grep("vehicle",df.meta$treatment)
+```
+
+
+
+```{r}
+mat.veh <- mat.unnorm[,idx.veh]
+meta.veh <- df.meta[idx.veh,]
+```
+
+
+```{r}
+mat.veh[1:5,1:5]
+```
+
+
+
+```{r}
+meta.veh[1:5,]
+```
+
+```{r}
+table(meta.veh$tissue)
+```
+
+```{r}
+idx.AP <- meta.veh$tissue=="AP"
+idx.ARH <- meta.veh$tissue=="ARH"
+idx.DMH <- meta.veh$tissue=="DMH"
+idx.LS <- meta.veh$tissue=="LS"
+idx.NTS <- meta.veh$tissue=="NTS"
+idx.PVH <- meta.veh$tissue=="PVH"
+```
+
+
+
+```{r}
+colSums(mat.veh)
+```
+
+```{r}
+mat_raw <- edgeR::cpm(mat.veh)
+
+mat_raw <- round(mat_raw)
+```
+
+
+```{r}
+# choose only protein_coding genes
+list_pc <- 'I:/Shared_win/genomics/mouse/GRCm38_vM25/gtf_detail/list_pc.lv1_2'
+id_pc <- as.vector(unlist(read.table(list_pc)))
+mat_pc <- mat_raw[rownames(mat_raw)[rownames(mat_raw) %in% id_pc],]
+
+
+# specify filtering cutoffs
+cut_count = 2 
+cut_cell = 10
+
+
+mat_pc <- mat_pc[rowSums(mat_pc[,idx.AP] >cut_count) >= cut_cell |
+                 rowSums(mat_pc[,idx.ARH] >cut_count) >= cut_cell |
+                 rowSums(mat_pc[,idx.DMH] >cut_count) >= cut_cell |
+                 rowSums(mat_pc[,idx.LS] >cut_count) >= cut_cell |
+                 rowSums(mat_pc[,idx.NTS] >cut_count) >= cut_cell |
+                 rowSums(mat_pc[,idx.PVH] >cut_count) >= cut_cell,]
+```
+
+
+check raw counts matrix
+```{r}
+dim(mat_raw)
+head(mat_raw)[,1:5]
+```
+
+check filtered pc(protein coding) matrix
+```{r}
+dim(mat_pc[,])
+head(mat_pc[,1:5])
+``` 
+
+
+```{r eval=FALSE, include=FALSE}
+# save CPM matrix
+mat_s <- mat_raw
+mat_s1 <- mat_pc
+
+mtxname <- "GSE166647_bulk"
+
+write.table(cbind.data.frame(gene=rownames(mat_s),mat_s),paste0("RNAseq.",mtxname,".raw_cpm.gene.csv"),
+            row.names = FALSE, col.names = TRUE, quote = FALSE, sep = ",")
+
+write.table(cbind.data.frame(gene=rownames(mat_s1),mat_s1),paste0("RNAseq.",mtxname,".filt_cpm.pc_gene.csv"),
+            row.names = FALSE, col.names = TRUE, quote = FALSE, sep = ",")
+
+```
+
+
+## clustering                        
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(sva)
+library(ggplot2)
+```
+
+```{r}
+meta.veh$tissue
+```
+
+```{r}
+sum(idx.ARH)
+```
+
+
+
+```{r echo=FALSE}
+cnts <- factor(c(rep("ARH",sum(idx.ARH)),
+                 rep("DMH",sum(idx.DMH)),
+                 rep("PVH",sum(idx.PVH)),
+                 rep("LS",sum(idx.LS)),
+                 rep("AP",sum(idx.AP)),
+                 rep("NTS",sum(idx.NTS))
+                 ),
+          levels = c("ARH","DMH","PVH","LS","AP","NTS"))
+smps <- colnames(mat_pc)
+
+reps <- c(rep(1:sum(idx.ARH),1),
+          rep(1:sum(idx.DMH),1),
+          rep(1:sum(idx.PVH),1),
+          rep(1:sum(idx.LS),1),
+          rep(1:sum(idx.AP),1),
+          rep(1:sum(idx.NTS),1)
+          )
+
+# variable genes
+rv <- rowVars(mat_pc[,])
+selt <- order(rv, decreasing = TRUE)[seq_len(2000)]
+
+#calculate principal components for the uncorrected data
+pca_obj = prcomp(t(mat_pc[selt,]), scale.=TRUE, center = TRUE)
+
+#pull PCA values out of the PCA object
+pca_d = as.data.frame(pca_obj$x)
+
+
+#pca_d[,c("condition","sample","replicate")] <- cbind(cnts,smps,reps)
+
+pca_d$condition <- cnts
+pca_d$sample <- smps
+pca_d$replicate <- reps
+
+```
+
+
+```{r echo=FALSE}
+plot(pca_obj$sdev,pch=20, xlab="PC",ylab="Standard Variation", main="PCs of top2000 highly variable genes")
+```
+
+##### summary of PCs      
+
+```{r echo=FALSE}
+summary(pca_obj)
+```
+
+```{r}
+scales::show_col(scales::hue_pal()(6))
+```
+
+```{r}
+col.bulk <- c("#60A294","#C14647","#60528C","#497DA9","#4F834D","#894B69")
+#names(cols) <- levels(cnts)
+```
+
+```{r}
+scales::show_col(col.bulk)
+```
+
+### PCA         
+
+```{r echo=FALSE, fig.height=3.6, fig.width=4.5, message=FALSE, warning=FALSE}
+#plot the PCA
+#
+#cols <- scales::hue_pal()(6)
+cols <- col.bulk
+
+#shapes <- c(16,17,15)
+#shapes <- c(c("nCL"=shapes[1],"nKO"=shapes[1],"iCL"=shapes[2],"iKO"=shapes[2]))
+
+#p1 = ggplot(data=pca_d, aes(x=PC1, y=PC2, color=condition, shape=condition))
+p1 = ggplot(data=pca_d, aes(x=PC1, y=PC2, fill=condition))
+p1 = p1 + geom_point(size=3.5,show.legend = T, shape = 21, color= "lightgrey", alpha = 0.75)
+#p1 = p1 + ggrepel::geom_text_repel(mapping = aes(label=replicate),size=2.5,show.legend = F, max.overlaps = 200)
+#p1 = p1 + stat_ellipse(type="norm", linetype=2,show.legend = F)
+p1 = p1 + labs(title="PCA\nusing CPM(top2000 highly variable genes) ",
+               color="Condition", shape="batch") + theme_classic()
+p1 = p1 + scale_fill_manual(values = cols) 
+#p1 = p1 + scale_shape_manual(values=shapes)
+p1
+```
+
+
+```{r}
+#pca_d$condition
+```
+
+

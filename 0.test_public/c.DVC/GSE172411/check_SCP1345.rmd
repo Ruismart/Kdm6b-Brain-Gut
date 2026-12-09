@@ -1,0 +1,532 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# check SCP1345                  
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("/Shared_win/projects/RNA_normal/analysis.r")
+
+source("/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+
+## load                 
+
+
+```{r paged.print=FALSE}
+clusterumap <- read.table("./DMVChat_clusterumap.txt")
+colnames(clusterumap) <- clusterumap[1,]
+rownames(clusterumap) <- clusterumap$NAME
+clusterumap <- clusterumap[3:nrow(clusterumap),]
+
+clusterumap[1:6,]
+```
+
+
+```{r}
+meta.data <- read.table("./DMVChat_metadata.txt", sep = "\t")
+colnames(meta.data) <- meta.data[1,]
+rownames(meta.data) <- meta.data$NAME
+meta.data <- meta.data[3:nrow(meta.data),]
+
+meta.data[1:6,]
+```
+
+
+```{r}
+dim(clusterumap)
+dim(meta.data)
+sum(rownames(clusterumap) == rownames(meta.data))
+```
+
+
+```{r}
+color.ref <- c("#E41A1C","#377EB8","#4DAF4A","#984EA3",
+               "#FF7F00","#A65628","#F781BF","#999999")
+```
+
+
+```{r}
+meta.data$UMAP_1 <- as.numeric(clusterumap$X)
+meta.data$UMAP_2 <- as.numeric(clusterumap$Y)
+```
+
+
+```{r fig.width=6.5, fig.height=4}
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point() +
+  scale_color_manual(values = color.ref) + theme_classic()
+```
+
+
+```{r}
+# manually select these to run local pipeline using fastq files
+
+idx.c1 <- grep("007|211|235|303|316|344",meta.data$NAME, value = T)
+idx.c2 <- grep("103|168|195|217|236|289",meta.data$NAME, value = T)
+idx.c3 <- grep("024|072|138|183|253|323",meta.data$NAME, value = T)
+idx.c4 <- grep("026|062|129|162|182|189",meta.data$NAME, value = T)
+idx.c5 <- grep("019|054|163|216|341|349",meta.data$NAME, value = T)
+idx.c6 <- grep("023|048|087|092|139|208",meta.data$NAME, value = T)
+idx.c7 <- grep("061|117|258|272|312|331",meta.data$NAME, value = T)
+idx.c8 <- grep("022|041|084|137|184|287",meta.data$NAME, value = T)
+
+```
+
+
+```{r}
+shape.list <- list(c1=rep(21,306),
+                   c2=rep(21,306),
+                   c3=rep(21,306),
+                   c4=rep(21,306),
+                   c5=rep(21,306),
+                   c6=rep(21,306),
+                   c7=rep(21,306),
+                   c8=rep(21,306))
+
+
+shape.list$c1[meta.data$NAME %in% idx.c1] <- 19
+shape.list$c2[meta.data$NAME %in% idx.c2] <- 19
+shape.list$c3[meta.data$NAME %in% idx.c3] <- 19
+shape.list$c4[meta.data$NAME %in% idx.c4] <- 19
+shape.list$c5[meta.data$NAME %in% idx.c5] <- 19
+shape.list$c6[meta.data$NAME %in% idx.c6] <- 19
+shape.list$c7[meta.data$NAME %in% idx.c7] <- 19
+shape.list$c8[meta.data$NAME %in% idx.c8] <- 19
+
+```
+
+
+
+```{r fig.width=11, fig.height=16}
+cowplot::plot_grid(
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c1, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c1"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c2, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c2"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c3, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c3"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c4, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c4"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c5, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c5"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c6, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c6"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c7, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c7"),
+meta.data  %>% 
+  ggplot(aes(x = UMAP_1, y = UMAP_2, color = cluster)) +
+  geom_point(shape= shape.list$c8, size = 2.65, alpha = 0.75, show.legend = F) +
+  scale_color_manual(values = color.ref) + theme_classic() + labs(title = "c8"),
+ncol = 2)
+```
+
+
+```{r}
+meta.select <- rbind(meta.data %>% filter(NAME %in% idx.c1),
+                     meta.data %>% filter(NAME %in% idx.c2),
+                     meta.data %>% filter(NAME %in% idx.c3),
+                     meta.data %>% filter(NAME %in% idx.c4),
+                     meta.data %>% filter(NAME %in% idx.c5),
+                     meta.data %>% filter(NAME %in% idx.c6),
+                     meta.data %>% filter(NAME %in% idx.c7),
+                     meta.data %>% filter(NAME %in% idx.c8))
+meta.select[,c(1,4)]
+```
+
+
+```{r}
+#write.csv(meta.select, "meta.select.csv")
+```
+
+
+
+## matrix               
+
+
+```{r}
+mat.exp <- read.csv("./DMVChat_expressionmatrix.txt", sep = "\t", row.names = 1)
+mat.exp[1:6,1:6]
+```
+
+
+```{r}
+mat.counts <- read.csv("./DMVChat_expressionmatrix_counts.txt", sep = "\t", row.names = 1)
+mat.counts[1:6,1:6]
+```
+
+
+
+```{r}
+check.g <- c("Calca","Cck","Trpv1","Nppb",
+             "Atf3","Gm4881","Pdyn","Grp",
+             "Chat","Adcyap1","Phox2b","Kdm6b")
+```
+
+
+
+```{r}
+meta.select[,check.g] <- t(mat.counts[check.g,rownames(meta.select)])
+```
+
+
+```{r}
+#meta.select
+```
+
+
+
+```{r}
+#write.csv(meta.select, "meta.select.csv")
+```
+
+
+
+## seurat obj                
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur <- CreateSeuratObject(counts = mat.counts,
+                               min.cells = 3,
+                               min.features = 200,
+                               project = "GSE172441")
+GEX.seur
+```
+
+
+### filtering    
+
+#### MT genes   
+```{r}
+grep("^mt-",rownames(GEX.seur),value = T)
+```
+
+```{r}
+MT_gene <- grep("^mt-",rownames(GEX.seur),value = T)
+GEX.seur[["percent.mt"]] <- PercentageFeatureSet(GEX.seur, features = MT_gene)
+
+RB_gene <- grep("^Rps|^Rpl",rownames(GEX.seur),value = T)
+GEX.seur[["percent.rb"]] <- PercentageFeatureSet(GEX.seur, features = RB_gene)
+
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+
+no more filtering           
+
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb")
+plota + plotb + plotc
+```
+
+
+### Markers and Clusters            
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+
+```{r message=FALSE, warning=FALSE,fig.width=12,fig.height=5}
+GEX.seur <- FindVariableFeatures(GEX.seur, selection.method = "vst", nfeatures = 1500)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(GEX.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur), 200)
+```
+
+
+#### PCA       
+
+```{r}
+# exclude MT genes  and more 
+
+#DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^Gm|^Hist",rownames(GEX.seur),value = T)
+
+DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|Lars2|Jun|Fos|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^AC|^AA|^AW|^BC|^Gm|^Hist|Rik$|-ps",
+            rownames(GEX.seur),value = T)
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+VariableFeatures(GEX.seur) <- setdiff(VariableFeatures(object = GEX.seur),
+                                                c(MT_gene,
+                                                  DIG, 
+                                                  CC_gene) )
+
+GEX.seur <- RunPCA(GEX.seur, features = VariableFeatures(GEX.seur))
+```
+
+
+```{r}
+length(VariableFeatures(object = GEX.seur))
+VariableFeatures(object = GEX.seur)[1:300]
+```
+
+```{r fig.width=11,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=15}
+DimHeatmap(GEX.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur,ndims = 50)
+```
+
+
+```{r}
+PCs <- 1:28
+GEX.seur <- FindNeighbors(GEX.seur, dims = PCs, k.param = 10)
+GEX.seur <- FindClusters(GEX.seur, method = 'igraph' ,resolution = 1.5)
+```
+
+#### Run UMAP/tSNE    
+
+```{r}
+GEX.seur <- RunTSNE(GEX.seur, dims=PCs, complexity = 50)
+GEX.seur <- RunUMAP(GEX.seur, dims=PCs, n.neighbors = 10, seed.use = 145)
+```
+
+```{r fig.width=10.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "tsne", label = T) + DimPlot(GEX.seur, reduction = "umap", label = T)
+```
+
+
+```{r paged.print=FALSE}
+head(GEX.seur@meta.data)
+```
+
+```{r paged.print=FALSE}
+head(meta.data)
+```
+
+
+```{r}
+dim(GEX.seur)
+sum(rownames(GEX.seur@meta.data) == rownames(meta.data))
+```
+
+```{r}
+GEX.seur$Anno.ol <- meta.data$cluster
+```
+
+
+```{r fig.width=11.5,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "seurat_clusters") + 
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "Anno.ol", cols = color.ref) 
+```
+
+```{r}
+check.g1 <- c("Calca","Calcb","Kitl",
+              "Cck","Trpv1","Nppb",
+             "Atf3","Gm4881","Pdyn","Grp",
+             "Chat","Adcyap1","Phox2b","Kdm6b", "Gabrr1","Gabrr2")
+```
+
+
+```{r fig.width=12, fig.height=7.5}
+FeaturePlot(GEX.seur, features = check.g, ncol = 4, cols = c("lightgrey","red"), pt.size = 0.75)
+```
+
+
+```{r fig.width=6, fig.height=2.5}
+FeaturePlot(GEX.seur, features = c("Gabrr1","Gabrr2"), ncol = 2, cols = c("lightgrey","red"), pt.size = 0.75)
+```
+
+```{r}
+DotPlot(GEX.seur, features = c(check.g1), group.by = "Anno.ol",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours = material.heat(100))
+```
+
+
+### sort_clusters            
+
+
+```{r}
+GEX.seur$sort_clusters <- factor(GEX.seur$seurat_clusters,
+                                 levels = c(8,7,0,6,1,9,2,5,4,3))
+```
+
+
+```{r}
+DotPlot(GEX.seur, features = c(check.g1), group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours = material.heat(100))
+```
+
+#### all markers          
+
+
+```{r message=FALSE, warning=FALSE, paged.print=TRUE}
+# find markers for every cluster compared to all remaining cells, report only the positive ones
+Idents(GEX.seur) <- "sort_clusters"
+
+#GEX.markers.pre <- FindAllMarkers(GEX.seur, only.pos = TRUE, min.pct = 0.10,
+#                                  test.use = "MAST",
+#                                  #test.use = "wilcox",
+#                                  logfc.threshold = 0.10)
+GEX.markers.pre <- read.table("test.sort.markers.csv", header = TRUE, sep = ",")
+#GEX.markers.pre %>% group_by(cluster) %>% top_n(n = 8, wt = avg_log2FC)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+write.table(GEX.markers.pre, 
+            "test.sort.markers.csv", 
+            col.names = TRUE,
+            row.names = FALSE,
+            quote = F,
+            sep = ",")
+```
+
+
+```{r}
+GEX.markers.pre$cluster <- factor(as.character(GEX.markers.pre$cluster),
+                          levels = levels(GEX.seur$sort_clusters))
+
+
+markers.pre_t48 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1 & p_val_adj < 0.001 & gene %in% grep("Rps|Rpl|mt-",GEX.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 48, wt = avg_log2FC) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t60 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.2 & p_val_adj < 0.001 & gene %in% grep("Rps|Rpl|mt-|Gm",GEX.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 60, wt = -p_val_adj) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+
+markers.pre_t120 <- (GEX.markers.pre %>% group_by(cluster) %>% 
+                  filter(pct.1>0.1 & p_val_adj < 0.001 & gene %in% grep("Rps|Rpl|mt-|Gm",GEX.markers.pre$gene,invert = T,value = T)) %>%
+                   top_n(n = 120, wt = avg_log2FC) %>%
+                    filter(p_val_adj < 0.01) %>%
+                   ungroup() %>%
+  arrange(desc(avg_log2FC*pct.1),gene) %>%
+                             distinct(gene, .keep_all = TRUE) %>%
+                             arrange(cluster,p_val_adj))$gene
+```
+
+
+```{r}
+ttt = 435
+ttt/60
+ttt/64
+ttt/65
+```
+
+```{r fig.height=11.4, fig.width=7.2, message=FALSE, warning=FALSE}
+
+pp.t60 <- list()
+
+for(i in 1:7){
+pp.t60[[i]] <- DotPlot(GEX.seur, features = rev(markers.pre_t60[(60*i-59):(60*i)]), cols = c("lightgrey","red"))  + coord_flip() + 
+           theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 9.6)) +
+  scale_color_gradientn(colours = material.heat(100))
+}
+
+pp.t60
+```
+
+
+
+```{r}
+#saveRDS(GEX.seur, "./GSE172441.test.sort.rds")
+```
+
+
+
+## check              
+
+
+```{r fig.width=8, fig.height=4.5}
+check.new <- c(check.g1, 
+               "Actl6b","Snap25",
+               "Glp1r","Ptgds","Plin4","Lcat",
+               "Cyp27a1","Fam160a2","Slc13a3",
+               "Pecam1","Vwf","Vcam1","Icam1")
+
+DotPlot(GEX.seur, features = c(check.new), group.by = "Anno.ol",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours = material.heat(100))
+DotPlot(GEX.seur, features = c(check.new), group.by = "sort_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours = material.heat(100))
+```
+
+
+```{r fig.width=7.9, fig.height=4.5}
+
+DotPlot(GEX.seur, features = c(check.new), group.by = "Anno.ol", scale = F,
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours = material.heat(100))
+DotPlot(GEX.seur, features = c(check.new), group.by = "sort_clusters",scale = F,
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,size = 9.15))+ scale_y_discrete(limits=rev) +
+  scale_color_gradientn(colours = material.heat(100))
+```
+
+
+##### here c2(/c5.Atf3_DMV) looks like A low-quality mix cluster in the mid                
+
+
+
