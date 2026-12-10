@@ -1,0 +1,1228 @@
+---
+output: 
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+---
+
+
+# plus sc10x         
+         
+SI Epithelium  P14 CTLx4 CKOx4             
+         
+loading 70k cells,         
+cellranger called 39,686 cells for plus data(16,061 mean reads)                 
+      
+               
+##### load dependancies                
+```{r message=FALSE, warning=FALSE, include=FALSE}
+source("I:/Shared_win/projects/RNA_normal/analysis.10x.r")
+```
+
+
+## load 10x data                           
+                             
+```{r}
+filt.10x <- Read10X(data.dir = "./output_plus/filtered_feature_bc_matrix/")
+```
+
+
+```{r}
+GEX <- filt.10x$`Gene Expression`
+FB <- filt.10x$`Antibody Capture`
+```    
+
+
+### check datasets   
+```{r message=FALSE, warning=FALSE}
+dim(GEX)
+GEX[1:6,1:6]
+```
+
+
+```{r}
+dim(FB)
+FB[,1:6]
+```
+
+
+```{r}
+#
+FB <- FB[c(1,3,5,8,
+           2,4,6,7),]
+
+rownames(FB) <- gsub("EpC_","",rownames(FB))
+rownames(FB) <- gsub("CKO","CKO.",rownames(FB))
+rownames(FB) <- gsub("CTL","CTL.",rownames(FB))
+```
+
+
+
+```{r}
+dim(FB)
+FB[,1:6]
+```
+
+
+```{r}
+rowSums(FB)
+```
+
+
+```{r}
+rowSums(FB>0)
+```
+
+
+## FB     
+      
+```{r}
+# build seurat object
+FB.seur <- CreateSeuratObject(counts = FB, project = "EpC_P14")
+
+FB.seur
+```
+
+
+```{r}
+rownames(FB.seur)
+```
+
+
+### normalization     
+    
+perform Seurat 'Demultiplexing with hashtag oligos(HTOs)     
+ref https://satijalab.org/seurat/articles/hashing_vignette.html       
+    
+```{r}
+# normalize
+FB.seur <- NormalizeData(FB.seur)
+FB.seur <- FindVariableFeatures(FB.seur, selection.method = "mean.var.plot")
+FB.seur <- ScaleData(FB.seur, features = VariableFeatures(FB.seur))
+
+# independent assay for HTO data  
+FB.seur[['HTO']] <- CreateAssayObject(counts = FB)
+FB.seur <- NormalizeData(FB.seur, assay = 'HTO', normalization.method = 'CLR')
+```
+
+### check demux         
+
+first define FB colors based on conditions                      
+
+```{r eval=FALSE, fig.height=6, fig.width=8.1, include=FALSE}
+scales::show_col(ggsci::pal_igv("default")(49))
+```
+
+
+```{r eval=FALSE, fig.height=5, fig.width=5, include=FALSE}
+scales::show_col(ggsci::pal_d3("category20b")(20))
+scales::show_col(ggsci::pal_d3("category20c")(20))
+```
+
+
+```{r}
+color.FB <- ggsci::pal_igv("default")(49)[c(11,6,14, 16, 
+                                            44,32,1,7)]
+
+level.FB <- c(rownames(FB.seur))
+
+color.FBraw <-  c("#FF6C91","lightgrey",color.FB)
+```
+
+
+```{r}
+scales::show_col(color.FBraw[1:2], ncol = 2)
+#scales::show_col(color.FB[1:4], ncol = 2)
+#scales::show_col(color.FB[5:10], ncol = 3)
+scales::show_col(color.FB[], ncol = 4)
+```
+
+
+
+```{r fig.height=6, fig.width=12.5, message=FALSE, warning=FALSE}
+par(mfrow=c(2,4))
+
+#plot(sort(rowSums(t(FB))),
+#     xlab="reordered cells", 
+#     ylab="UMI counts", log="xy",
+#     main="sum")
+
+
+plot(sort(t(FB)[,1]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[1])
+plot(sort(t(FB)[,2]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[2])
+plot(sort(t(FB)[,3]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[3])
+plot(sort(t(FB)[,4]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[4])
+
+plot(sort(t(FB)[,5]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[5])
+plot(sort(t(FB)[,6]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[6])
+plot(sort(t(FB)[,7]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[7])
+plot(sort(t(FB)[,8]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[8])
+
+
+```
+
+
+
+
+#### range 'q'         
+
+##### q0.50 ~ 0.99  
+
+```{r include=FALSE, paged.print=FALSE}
+FB.test <- FB.seur
+#cut.list <- list()
+
+table.demux <- data.frame(sample=c("quantile","Doublet",rownames(FB.test),"Negative"))
+
+for(i in 50:99){
+  FB.test <- HTODemux(FB.test, assay = "HTO", positive.quantile = i/100)
+  table.demux <- cbind(table.demux,
+                       c(i/100,table(FB.test$hash.ID)[c("Doublet",rownames(FB.test),"Negative")]))
+}
+rownames(table.demux) <- table.demux$sample
+table.demux <- table.demux[,2:ncol(table.demux)]
+table.demux <- data.frame(t(table.demux))
+rownames(table.demux) <- NULL
+#table.demux
+```
+
+
+```{r fig.width=15.6, fig.height=9.5}
+par(mfrow=c(3,4))
+
+
+plot(table.demux$Doublet, type="p", col="#FF6C91", pch=16, ylab="Doublet")
+plot(table.demux$Negative, type="p", col="lightgrey", pch=16, ylab="Negative")
+plot(rowSums(table.demux[,grep("CKO|CTL",colnames(table.demux))]), type="p", col="#306000", pch=16, ylab="Singlet")
+
+plot(table.demux$quantile, pch=16, ylab="mod-quantile")
+#plot.new()
+
+plot(table.demux[,2+1], type="p", col=color.FB[1], pch=16, ylab=colnames(table.demux)[2+1])
+plot(table.demux[,2+2], type="p", col=color.FB[2], pch=16, ylab=colnames(table.demux)[2+2])
+plot(table.demux[,2+3], type="p", col=color.FB[3], pch=16, ylab=colnames(table.demux)[2+3])
+plot(table.demux[,2+4], type="p", col=color.FB[4], pch=16, ylab=colnames(table.demux)[2+4])
+
+plot(table.demux[,2+5], type="p", col=color.FB[5], pch=16, ylab=colnames(table.demux)[2+5])
+plot(table.demux[,2+6], type="p", col=color.FB[6], pch=16, ylab=colnames(table.demux)[2+6])
+plot(table.demux[,2+7], type="p", col=color.FB[7], pch=16, ylab=colnames(table.demux)[2+7])
+plot(table.demux[,2+8], type="p", col=color.FB[8], pch=16, ylab=colnames(table.demux)[2+8])
+
+```
+
+
+##### q0.9900 ~ 0.9999     
+
+```{r include=FALSE, paged.print=FALSE}
+FB.test <- FB.seur
+#cut.list <- list()
+
+table.demux.s <- data.frame(sample=c("quantile","Doublet",rownames(FB.test),"Negative"))
+
+for(i in 9900:9999){
+  FB.test <- HTODemux(FB.test, assay = "HTO", positive.quantile = i/10000)
+  table.demux.s <- cbind(table.demux.s,
+                       c(i/10000,table(FB.test$hash.ID)[c("Doublet",rownames(FB.test),"Negative")]))
+}
+rownames(table.demux.s) <- table.demux.s$sample
+table.demux.s <- table.demux.s[,2:ncol(table.demux.s)]
+table.demux.s <- data.frame(t(table.demux.s))
+rownames(table.demux.s) <- NULL
+#table.demux.s
+```
+
+
+```{r fig.width=15.6, fig.height=9.5}
+par(mfrow=c(3,4))
+
+
+plot(table.demux.s$Doublet, type="p", col="#FF6C91", pch=16, ylab="Doublet")
+plot(table.demux.s$Negative, type="p", col="lightgrey", pch=16, ylab="Negative")
+plot(rowSums(table.demux.s[,grep("CKO|CTL",colnames(table.demux.s))]), type="p", col="#306000", pch=16, ylab="Singlet")
+
+plot(table.demux.s$quantile, pch=16, ylab="mod-quantile")
+#plot.new()
+
+plot(table.demux.s[,2+1], type="p", col=color.FB[1], pch=16, ylab=colnames(table.demux.s)[2+1])
+plot(table.demux.s[,2+2], type="p", col=color.FB[2], pch=16, ylab=colnames(table.demux.s)[2+2])
+plot(table.demux.s[,2+3], type="p", col=color.FB[3], pch=16, ylab=colnames(table.demux.s)[2+3])
+plot(table.demux.s[,2+4], type="p", col=color.FB[4], pch=16, ylab=colnames(table.demux.s)[2+4])
+
+plot(table.demux.s[,2+5], type="p", col=color.FB[5], pch=16, ylab=colnames(table.demux.s)[2+5])
+plot(table.demux.s[,2+6], type="p", col=color.FB[6], pch=16, ylab=colnames(table.demux.s)[2+6])
+plot(table.demux.s[,2+7], type="p", col=color.FB[7], pch=16, ylab=colnames(table.demux.s)[2+7])
+plot(table.demux.s[,2+8], type="p", col=color.FB[8], pch=16, ylab=colnames(table.demux.s)[2+8])
+
+
+```
+
+
+### demultiplexing       
+
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.96)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.97)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.98)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.99)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.992)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.994)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.996)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.998)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+
+```{r}
+# Demultiplex cells based on HTO enrichment
+FB.seur <- HTODemux(FB.seur, assay = 'HTO', positive.quantile = 0.999)
+
+table(FB.seur$HTO_classification.global)
+table(FB.seur$hash.ID)[c("Doublet","Negative",rownames(FB))]
+```
+
+
+```{r}
+# manual cutoffs based on default values
+# 
+# P14.CKO.1 :  q0.994
+# P14.CKO.2 :  q0.98
+# P14.CKO.3 :  q0.99
+# P14.CKO.4 :  q0.98
+# P14.CTL.1 :  q0.998
+# P14.CTL.2 :  q0.994
+# P14.CTL.3 :  q0.98
+# P14.CTL.4 :  q0.98
+
+
+cutoff.FB <- c(14,24,5,15,
+               33,13,22,23
+               )
+names(cutoff.FB) <- rownames(FB.seur)
+cutoff.FB
+```
+
+
+```{r fig.height=6.5, fig.width=12.5, message=FALSE, warning=FALSE}
+par(mfrow=c(2,4))
+
+#plot(sort(rowSums(t(FB))),
+#     xlab="reordered cells", 
+#     ylab="UMI counts", log="xy",
+#     main="sum")
+
+
+plot(sort(t(FB)[,1]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[1])
+abline(h=cutoff.FB[1],col=color.FB[1])
+plot(sort(t(FB)[,2]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[2])
+abline(h=cutoff.FB[2],col=color.FB[2])
+plot(sort(t(FB)[,3]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[3])
+abline(h=cutoff.FB[3],col=color.FB[3])
+plot(sort(t(FB)[,4]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[4])
+abline(h=cutoff.FB[4],col=color.FB[4])
+
+plot(sort(t(FB)[,5]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[5])
+abline(h=cutoff.FB[5],col=color.FB[5])
+plot(sort(t(FB)[,6]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[6])
+abline(h=cutoff.FB[6],col=color.FB[6])
+plot(sort(t(FB)[,7]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[7])
+abline(h=cutoff.FB[7],col=color.FB[7])
+plot(sort(t(FB)[,8]),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[8])
+abline(h=cutoff.FB[8],col=color.FB[8])
+
+```
+
+```{r fig.height=6.5, fig.width=12.5, message=FALSE, warning=FALSE}
+par(mfrow=c(2,4))
+
+#plot(sort(rowSums(t(FB))),
+#     xlab="reordered cells", 
+#     ylab="UMI counts", log="xy",
+#     main="sum")
+
+
+plot(sort(t(FB)[,1], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[1])
+abline(h=cutoff.FB[1],col=color.FB[1])
+plot(sort(t(FB)[,2], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[2])
+abline(h=cutoff.FB[2],col=color.FB[2])
+plot(sort(t(FB)[,3], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[3])
+abline(h=cutoff.FB[3],col=color.FB[3])
+plot(sort(t(FB)[,4], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[4])
+abline(h=cutoff.FB[4],col=color.FB[4])
+
+plot(sort(t(FB)[,5], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[5])
+abline(h=cutoff.FB[5],col=color.FB[5])
+plot(sort(t(FB)[,6], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[6])
+abline(h=cutoff.FB[6],col=color.FB[6])
+plot(sort(t(FB)[,7], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[7])
+abline(h=cutoff.FB[7],col=color.FB[7])
+plot(sort(t(FB)[,8], decreasing = T),
+     xlab="reordered cells", 
+     ylab="UMI counts", log="xy",
+     main=rownames(FB)[8])
+abline(h=cutoff.FB[8],col=color.FB[8])
+
+```
+
+
+```{r}
+## custom cutoff run this
+## using default q0.99, ignore this
+custom.Demux <- function(FBobj,FBcutoff){
+  # define decision matrix
+  dd <- FBobj@assays[['HTO']]@counts
+  dd <- apply(dd, 2, function(x){
+    x > FBcutoff
+  })
+  x1 <- colSums(dd)
+  x1[x1>1] <- "Doublet"
+  x1[x1==0] <- "Negative"
+  x1[x1==1] <- "Singlet"
+
+  x2 <- x1
+  
+  bc.slt  <- names(x1)[x1=="Singlet"]
+  
+  for(bc in bc.slt){
+    x2[bc] <- rownames(dd)[dd[,bc]]
+  }
+  
+  FBdf <- data.frame(HTO_classification.global=factor(x1,
+                                                      levels = c("Doublet","Negative","Singlet")),
+                     hash.ID=factor(x2,
+                                    levels = c("Doublet","Negative",rownames(dd))))
+  return(FBdf)
+}
+
+#
+df.FB <- custom.Demux(FB.seur,cutoff.FB)
+```
+
+
+```{r paged.print=FALSE}
+## custom cutoff run this
+dim(df.FB)
+df.FB[1:10,]
+```
+
+```{r}
+## custom cutoff run this
+table(df.FB)
+```
+
+```{r paged.print=FALSE}
+## custom cutoff run this
+FB.seur@meta.data[,c("HTO_classification.global","hash.ID")] <- df.FB
+FB.seur@meta.data[1:4,]
+```
+
+```{r}
+## default q0.99 run this
+#FB.seur$HTO_classification.global <- factor(as.character(FB.seur$HTO_classification.global),
+#                                            levels = c("Doublet","Negative","Singlet"))
+#FB.seur$hash.ID <- factor(as.character(FB.seur$hash.ID),
+#                          levels = c("Doublet","Negative",rownames(FB.seur)))
+```
+
+
+```{r singlelt, fig.height=4, fig.width=4}
+sl_stat <- table(FB.seur$HTO_classification.global)
+barplot(sl_stat,ylim = c(0,21500),col = c("#FF6C91","lightgrey","#7CAE00"),main = "Feature Barcode statistics")
+text(x=1:3*1.2-0.5,y=sl_stat+1560,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+``` 
+
+
+### RidgePlot    
+#### with ridge plots, raw    
+```{r fig.width=11.5,fig.height=7.5,message=FALSE, warning=FALSE}
+FB.seur@active.ident <- factor(FB.seur$HTO_maxID,levels=rownames(FB.seur))
+
+RidgePlot(FB.seur, assay = 'HTO', features = rownames(FB.seur[['HTO']]),same.y.lims= TRUE, ncol=4,
+          cols = color.FB) 
+```
+
+
+#### with ridge plots, filtered      
+```{r fig.width=11.5,fig.height=8.5,message=FALSE, warning=FALSE}
+RidgePlot(FB.seur, assay = 'HTO', features = rownames(FB.seur[['HTO']]), ncol=4,same.y.lims= TRUE,
+          cols = c("#FF6C91","lightgrey",color.FB),group.by = "hash.ID") 
+```
+
+
+
+### tSNE for HTOs     
+     
+```{r message=FALSE, warning=FALSE}
+# first, remove negative cells from th object
+FB.seur.subset <- FB.seur
+
+# Calculate a tSNE embedding of the HTO data
+DefaultAssay(FB.seur.subset) <- "HTO"
+
+FB.seur.subset <- ScaleData(FB.seur.subset, features = rownames(FB.seur.subset), verbose = FALSE)
+FB.seur.subset <- RunPCA(FB.seur.subset, features = rownames(FB.seur.subset), approx = FALSE)
+FB.seur.subset <- RunTSNE(FB.seur.subset, dims = 1:10, perplexity = 600, check_duplicates = FALSE)
+
+saveRDS(FB.seur.subset, "FB0319.seur.subset.rds")
+#FB.seur.subset <- readRDS("FB0319.seur.subset.rds")
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#FB.seur.subset@meta.data[,c("HTO_classification.global","hash.ID")] <- df.FB
+```
+
+
+```{r fig.width=5.4,fig.height=8.1}
+cowplot::plot_grid(
+DimPlot(FB.seur.subset, order = rev(levels(FB.seur@active.ident)), group.by = "HTO_maxID",
+        cols = color.FB) + labs(title = "FB Max_ID"), 
+DimPlot(FB.seur.subset, order = c("Doublet",rev(levels(FB.seur@active.ident)),"Negative"), group.by = 'hash.ID', label = F,
+        cols = c("lightgrey",color.FB,"#FF6C91")) + 
+  labs(title = "FB Filtered_ID") + theme(plot.title = element_text(hjust = 0)) ,
+ncol = 1)
+```
+
+
+### stat     
+
+```{r}
+#                                          
+Idents(FB.seur) <- "HTO_classification.global"
+VlnPlot(FB.seur, features = "nCount_RNA", pt.size = 0, log = TRUE, cols = c("#F8766D","lightgrey","#00BA38")) + geom_jitter(alpha=0.025)
+```
+
+
+```{r}
+table(FB.seur@meta.data$hash.ID)
+```
+
+
+```{r fig.width=7.2,fig.height=4}
+sl_stat <- table(FB.seur$hash.ID)
+barplot(sl_stat,ylim = c(0,16500),
+        col = color.FBraw,
+        main = "Feature Barcode statistics",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,c("Doublet","Negative",paste0("tag",1:8)), las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+1345,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+## GEX    
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur <- CreateSeuratObject(counts = GEX,
+                               min.cells = 3,
+                               min.features = 200,
+                               project = "EpC_P14")
+GEX.seur
+```
+
+
+### filtering    
+
+#### MT genes   
+```{r}
+grep("^mt-",rownames(GEX),value = T)
+```
+
+
+```{r}
+MT_gene <- grep("^mt-",rownames(GEX.seur),value = T)
+GEX.seur[["percent.mt"]] <- PercentageFeatureSet(GEX.seur, features = MT_gene)
+
+RB_gene <- grep("^Rps|^Rpl",rownames(GEX.seur),value = T)
+GEX.seur[["percent.rb"]] <- PercentageFeatureSet(GEX.seur, features = RB_gene)
+
+# Visualize QC metrics as a violin plot
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.01)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb")
+plota + plotb + plotc
+```
+
+
+#### add FB info      
+
+```{r}
+GEX.seur$FB.info <- FB.seur@meta.data[rownames(GEX.seur@meta.data),"hash.ID"]
+#head(GEX.seur@meta.data)
+```
+
+
+```{r}
+table(GEX.seur$FB.info)
+```
+
+
+```{r fig.width=8.1, fig.height=8}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = c("#FF6C91","lightgrey",color.FB),
+        pt.size = 0.1, split.by = "FB.info")
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = c("#FF6C91","lightgrey",color.FB),
+        pt.size = 0, split.by = "FB.info")
+```
+
+
+#### subset singlets      
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = FB.info!="Doublet" & FB.info!="Negative")
+GEX.seur
+```
+
+```{r fig.width=8, fig.height=5}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.1)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+```{r fig.width=8.1, fig.height=8}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = c("#FF6C91","lightgrey",color.FB),
+        pt.size = 0.1, split.by = "FB.info")
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = c("#FF6C91","lightgrey",color.FB),
+        pt.size = 0, split.by = "FB.info")
+```
+
+
+```{r eval=FALSE, fig.height=8, fig.width=8.1, include=FALSE}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = c("#FF6C91","lightgrey",color.FB),
+        pt.size = 0.1, split.by = "FB.info")
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = c("#FF6C91","lightgrey",color.FB),
+        pt.size = 0, split.by = "FB.info") &
+  #geom_hline(yintercept = c(1600))
+  #geom_hline(yintercept = c(4500))
+  geom_hline(yintercept = c(1200,2800))
+```
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb") 
+plota + plotb + plotc
+```
+
+
+
+#### filtering        
+
+```{r}
+GEX.seur <- subset(GEX.seur, subset = percent.mt < 20 & nFeature_RNA > 1200 & nFeature_RNA < 5000 & nCount_RNA > 2800 & nCount_RNA < 25000 )
+GEX.seur
+```
+
+
+##### filtered obj        
+              
+```{r fig.width=8, fig.height=5}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0.1)
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt","percent.rb"), ncol = 4, pt.size = 0)
+```
+
+
+```{r fig.width=8.1, fig.height=8}
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = color.FBraw,
+        pt.size = 0.1, split.by = "FB.info")
+VlnPlot(GEX.seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.rb"), 
+        #ncol = 3, 
+        ncol = 2,
+        cols = color.FBraw,
+        pt.size = 0, split.by = "FB.info")
+```
+
+
+```{r fig.width=15,fig.height=4}
+plota <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.mt") 
+plotb <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "nFeature_RNA") 
+plotc <- FeatureScatter(GEX.seur, feature1 = "nCount_RNA", feature2 = "percent.rb") 
+plota + plotb + plotc
+```
+
+
+```{r fig.width=7.2,fig.height=4}
+par(mar=c(6,4,3,2))
+sl_stat <- table(FB.seur$hash.ID)
+barplot(sl_stat,ylim = c(0,12500),
+        col = color.FBraw,
+        main = "Feature Barcode statistics",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,
+     #c("Doublet","Singlet",paste0("tag",1:10)), 
+     c("Doublet","Negative",level.FB), 
+     las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+1075,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+```{r fig.width=7.2,fig.height=4}
+par(mar=c(6,4,3,2))
+sl_stat <- table(GEX.seur$FB.info)
+barplot(sl_stat,ylim = c(6,3000),
+        col = color.FBraw,
+        main = "Feature Barcode statistics, GEX filtered",cex.names = 0.75, xaxt = "n")
+axis(1,1:10*1.2-0.48 ,
+     #c("Doublet","Singlet",paste0("tag",1:10)), 
+     c("Doublet","Negative",level.FB), 
+     las=3)
+text(x=1:10*1.2-0.45,y=sl_stat+245,paste0(sl_stat,"\n",100*round(as.numeric(sl_stat/sum(sl_stat)),4),"%"),cex = 0.75)
+```
+
+
+```{r}
+GEX.seur
+```
+
+```{r}
+new.feat <- rowSums(GEX.seur@assays$RNA@counts > 0) >3
+new.feat <- names(new.feat)[new.feat]
+
+GEX.seur <- subset(GEX.seur, feature = new.feat)
+GEX.seur
+```
+
+
+
+### Markers and Clusters           
+
+#### Normalizing          
+
+```{r}
+GEX.seur <- NormalizeData(GEX.seur, normalization.method = "LogNormalize", scale.factor = 10000)
+```
+
+
+#### check cellcycle       
+
+```{r}
+s.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$s.genes))
+g2m.genes <- Hmisc::capitalize(tolower(cc.genes.updated.2019$g2m.genes))
+
+
+GEX.seur <- CellCycleScoring(GEX.seur,
+                             s.features = s.genes,
+                             g2m.features = g2m.genes)
+```
+
+
+```{r message=FALSE, warning=FALSE}
+VlnPlot(GEX.seur, features = c("S.Score", "G2M.Score"), group.by = "FB.info", cols = color.FB,
+    ncol = 2, pt.size = 0.0)  & geom_jitter(alpha=0.012)
+```
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- GEX.seur
+
+GEX.seur.cc <- NormalizeData(GEX.seur.cc)
+GEX.seur.cc <- FindVariableFeatures(GEX.seur.cc)
+GEX.seur.cc <- ScaleData(GEX.seur.cc)
+Idents(GEX.seur.cc) <- "Phase"
+RidgePlot(GEX.seur.cc, features = c("Pcna", "Top2a", "Mcm6", "Mki67"), ncol = 2)
+```
+
+
+```{r message=FALSE, warning=FALSE}
+GEX.seur.cc <- RunPCA(GEX.seur.cc, features = c(s.genes, g2m.genes))
+DimPlot(GEX.seur.cc, reduction = 'pca')
+```
+
+
+#### VariableFeatures          
+
+
+```{r message=FALSE, warning=FALSE,fig.width=12,fig.height=5}
+GEX.seur <- FindVariableFeatures(GEX.seur, selection.method = "vst", nfeatures = 1500)
+
+# Identify the 10 most highly variable genes
+#top10 <- head(VariableFeatures(GEX.seur), 10)
+top20 <- head(VariableFeatures(GEX.seur), 20)
+
+# plot variable features with and without labels
+plot1 <- VariableFeaturePlot(GEX.seur)
+plot2 <- LabelPoints(plot = plot1, points = top20, repel = T)
+plot1 + plot2
+```
+
+
+```{r}
+head(VariableFeatures(GEX.seur), 200)
+```
+
+```{r}
+GEX.seur <- ScaleData(GEX.seur, features = rownames(GEX.seur))
+```
+
+
+#### PCA       
+
+```{r}
+# exclude MT genes  and more 
+
+#DIG <- grep("^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^AY|^Gm|^Hist",rownames(GEX.seur),value = T)
+
+DIG <- grep(paste0("^mt-|^Tra|^Trb|^Trg|^Trd|^Tcr|^Igm|^Igh|^Igk|^Igl|Jchain|Mzb1|Vpreb|",
+                   "^Hsp|^Rps|^Rpl|Hbb-|Hba-|^Dnaj|^Jun|^Fos|^Egr|^Isg|^Stat|^Ifi|-ps|",
+                   "^AA|^AC|^AI|^AU|^AW|^AY|^BB|^BC|^D1|^D6|^Gm|^Hist|^Lars|Rik$|Rik2$|Sor$|^tdT|EGFP$"),
+            rownames(GEX.seur),value = T)
+
+# Sex-related genes
+SRG <- c("Xist","Tsix","Uty","Ddx3y","Eif2s3y","Kdm5d")
+
+CC_gene <- Hmisc::capitalize(tolower(as.vector(unlist(cc.genes.updated.2019))))
+
+
+VariableFeatures(GEX.seur) <- setdiff(VariableFeatures(object = GEX.seur),
+                                                c(DIG,SRG, 
+                                                  CC_gene) )
+
+GEX.seur <- RunPCA(GEX.seur, features = VariableFeatures(GEX.seur))
+```
+
+
+```{r message=FALSE, include=FALSE, paged.print=FALSE}
+options(max.print = 5000000)
+```
+
+
+```{r}
+length(VariableFeatures(object = GEX.seur))
+VariableFeatures(object = GEX.seur)[1:300]
+```
+
+```{r fig.width=10.8,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "orig.ident") +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "orig.ident")
+```
+
+
+```{r fig.width=11.75,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "FB.info", cols = color.FB) +
+  DimPlot(GEX.seur, reduction = "pca",dims = 3:4, group.by = "FB.info", cols = color.FB)
+```
+
+
+```{r fig.width=9.35,fig.height=4.85}
+DimPlot(GEX.seur, reduction = "pca",dims = 1:2, group.by = "FB.info", split.by = "FB.info", cols = color.FB, ncol = 4)
+```
+
+
+```{r pcsheat,fig.width=12,fig.height=15}
+DimHeatmap(GEX.seur, dims = 1:12, cells = 1500, balanced = TRUE,ncol = 4)
+```
+
+
+##### decide PCs to use          
+     
+```{r}
+ElbowPlot(GEX.seur,ndims = 50)
+```
+
+
+```{r}
+PCs <- 1:16
+GEX.seur <- FindNeighbors(GEX.seur, dims = PCs, k.param = 20)
+GEX.seur <- FindClusters(GEX.seur, method = 'igraph' ,resolution = 2)
+```
+
+
+#### Run UMAP/tSNE    
+
+```{r}
+#GEX.seur <- RunTSNE(GEX.seur, dims=PCs, complexity = 100)
+GEX.seur <- RunUMAP(GEX.seur, dims=PCs, n.neighbors = 20, min.dist = 0.25, seed.use = 233)
+```
+
+
+```{r fig.width=11.65,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "seurat_clusters") +
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "FB.info", cols = color.FB, pt.size = 0.15)
+```
+
+```{r fig.width=7.75,fig.height=6}
+FeaturePlot(GEX.seur, reduction = "umap", features = c("nFeature_RNA","nCount_RNA","percent.mt","percent.rb"))
+```
+
+
+```{r fig.width=9.05,fig.height=4.85}
+#
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "FB.info", split.by = "FB.info", 
+        ncol = 4, cols = color.FB)
+```
+
+
+```{r fig.width=8.88,fig.height=4.75}
+#
+DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "seurat_clusters", split.by = "FB.info", 
+        ncol = 4)
+```
+
+
+```{r}
+#
+#GEX.seur$cnt1 <- factor(gsub(".CL|.PP|.PN|.NP|.NN","",as.character(GEX.seur$FB.info)),
+#                        levels = c("D14","D21"))
+#GEX.seur$cnt2 <- factor(gsub("D14.|D21.","",as.character(GEX.seur$FB.info)),
+#                        levels = c("CL","PP","PN","NP","NN"))
+
+```
+
+
+```{r fig.width=11.65,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", label = T, group.by = "seurat_clusters") +
+  DimPlot(GEX.seur, reduction = "umap", label = F, group.by = "FB.info", cols = color.FB, pt.size = 0.15)
+```
+
+
+```{r eval=FALSE, fig.height=3.85, fig.width=14.65, include=FALSE}
+#
+#DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "FB.info", split.by = "cnt2", 
+#        ncol = 5, cols = color.FB)
+```
+
+
+```{r eval=FALSE, fig.height=3.85, fig.width=14.6, include=FALSE}
+#
+#DimPlot(GEX.seur, label = F, pt.size = 0.05, repel = F, reduction = 'umap', group.by = "cnt1", split.by = "cnt2", 
+#        ncol = 5, cols = scales::hue_pal()(4)[c(3,1)])
+```
+
+
+#### check some markers            
+
+```{r}
+# Goblet: Clca3 to Clca1
+mk.nature2017 <- list(epi=c("Epcam","Ptprc"),   # no T/B, a few CD45+ Tuft
+                      #TB=c("Cd3d","Cd3g","Cd19","Ighm"),
+                      Stem=c("Lgr5","Ascl2","Slc12a2","Axin2","Olfm4","Gkn3"),
+                      CC=c("Mki67","Cdk4","Mcm5","Mcm6","Pcna","Stmn1","Tubb5","Top2a"),
+                      Enterocyte=c("Alpi","Apoa1","Apoa4","Fabp1","Reg3g","Casp6","Tmigd1"),
+                      Enterocyte.pro=c("St3gal4","Gsdmc4","Ces2e","Gna11"),
+                      Goblet=c("Muc2","Clca1","Tff3","Agr2"),
+                      Paneth=c("Lyz1","Defa17","Defa22","Defa24","Ang4","Mptx2"),
+                      Enteroendocrine=c("Chga","Chgb","Tac1","Tph1","Neurog3","Neurod1"),
+                      Tuft=c("Dclk1","Trpm5","Gfi1b","Il25"),
+                      add=c("Bmi1","Hes1","Notch1","Prox1","Atoh1","Ramp1","Ly6e","Ly6a","Clu"))   # check some lineage/stem niche markers
+
+marker.check <- as.vector(unlist(mk.nature2017))
+marker.check <- marker.check[marker.check %in% rownames(GEX.seur)]
+```
+
+
+```{r fig.width=12.5, fig.height=6}
+DotPlot(GEX.seur, features = marker.check, group.by = "seurat_clusters",
+        cols = c("midnightblue","darkorange1")) +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1))+ scale_y_discrete(limits=rev)
+```
+
+```{r}
+ref.list <- list(Stem=c("Lgr5","Ascl2","Slc12a2","Axin2",
+                        "Axin2","Olfm4","Gkn3"),
+                 CC=c("Mki67","Cdk4","Mcm5","Mcm6",
+                           "Pcna"),
+                 EC=c("Alpi","Apoa1","Apoa4","Fabp1"),
+                 Goblet=c("Muc2","Clca3","Tff3","Agr2"),
+                 Paneth=c("Lyz1","Defa17","Defa22","Defa24",
+                          "Ang4"),
+                 EEC=c("Chga","Chgb","Tac1","Tph1",
+                       "Neurog3"),
+                 Tuft=c("Dclk1","Trpm5","Gfi1b","Il25"))
+```
+
+
+```{r}
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$Stem, "Stem.score", Assay = "RNA")
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$CC, "Cycling.score", Assay = "RNA")
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$EC, "EC.score", Assay = "RNA")
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$Goblet, "Goblet.score", Assay = "RNA")
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$Paneth, "Paneth.score", Assay = "RNA")
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$EEC, "EEC.score", Assay = "RNA")
+GEX.seur <- add_geneset_score(GEX.seur, ref.list$Tuft, "Tuft.score", Assay = "RNA")
+```
+
+```{r}
+refname.list <- list()
+
+for(ii in 1:length(ref.list)){
+  refname.list[[ii]] <- paste0(names(ref.list)[ii],
+                               "(",
+                               paste(ref.list[[ii]],collapse = ","),
+                               ")")
+}
+names(refname.list) <- names(ref.list)
+
+refname.list
+
+```
+
+
+```{r fig.height=7, fig.width=15.6, message=FALSE, warning=FALSE}
+FeaturePlot(GEX.seur, reduction = "umap", features = c("Stem.score","Cycling.score","EC.score","Goblet.score",
+                                                         "Paneth.score","EEC.score","Tuft.score"), ncol = 4,
+            #cols = c('#323792','#5183DA','#87B858','#EEE34F','#E48429','#CA4742'), 
+            pt.size = 0.35) &
+  scale_colour_gradientn(colours = c('#323792','#5183DA','#87B858','#EEE34F','#E48429','#CA4742'))
+
+```
+
+
+```{r}
+ref.markers <- as.vector(unlist(ref.list))
+length(ref.markers)
+ref.markers
+```
+
+```{r fig.height=12.5, fig.width=20.5, message=FALSE, warning=FALSE}
+FeaturePlot(GEX.seur, reduction = "umap", features = ref.markers, ncol = 7,
+            #cols = c('#323792','#5183DA','#87B858','#EEE34F','#E48429','#CA4742'), 
+            cols = c("lightgrey","red"),
+            pt.size = 0.35) #&
+  #scale_colour_gradientn(colours = c('#323792','#5183DA','#87B858','#EEE34F','#E48429','#CA4742'))
+
+```
+
+
+
+#### DoubletFinder       
+
+```{r}
+library(DoubletFinder)
+```
+
+```{r include=FALSE}
+# to find a better pk
+sweep.res.list <- paramSweep_v3(GEX.seur, PCs = PCs, sct = FALSE) 
+```
+
+```{r message=FALSE, warning=FALSE}
+for(i in 1:length(sweep.res.list)){
+  if(length(sweep.res.list[[i]]$pANN[is.nan(sweep.res.list[[i]]$pANN)]) !=0){
+    if(i!=1){
+      sweep.res.list[[i]] <- sweep.res.list[[i-1]]
+    }else(
+      sweep.res.list[[i]] <- sweep.res.list[[i+1]]
+    )
+  }
+}
+sweep.stats <- summarizeSweep(sweep.res.list, GT=FALSE)
+bcmvn <- find.pK(sweep.stats)
+```
+
+```{r}
+pk_v <- as.numeric(as.character(bcmvn$pK))
+pk_good <- pk_v[bcmvn$BCmetric==max(bcmvn$BCmetric)]
+```
+
+```{r}
+# specify expected doublet number     
+nExp_poi <- round(0.05*length(colnames(GEX.seur)))
+
+GEX.seur <- doubletFinder_v3(GEX.seur, PCs = PCs, pN = 0.25, pK = pk_good, 
+                             nExp = nExp_poi, reuse.pANN = FALSE, sct = FALSE)
+colnames(GEX.seur@meta.data)[ncol(GEX.seur@meta.data)] <- "DoubletFinder0.05"
+```
+
+```{r message=FALSE, warning=FALSE}
+# specify expected doublet number     
+nExp_poi <- round(0.1*length(colnames(GEX.seur)))
+
+GEX.seur <- doubletFinder_v3(GEX.seur, PCs = PCs, pN = 0.25, pK = pk_good, 
+                             nExp = nExp_poi, reuse.pANN = FALSE, sct = FALSE)
+colnames(GEX.seur@meta.data)[ncol(GEX.seur@meta.data)] <- "DoubletFinder0.1"
+```
+
+
+```{r fig.width=10.8,fig.height=4.5}
+DimPlot(GEX.seur, reduction = "umap", group.by = "DoubletFinder0.05") +
+  DimPlot(GEX.seur, reduction = "umap", group.by = "DoubletFinder0.1")
+```
+
+
+```{r}
+table(GEX.seur@meta.data[,c("seurat_clusters","DoubletFinder0.1")])
+```
+
+
+```{r}
+#saveRDS(GEX.seur, "./GEX0319.tmp.rds")
+```
+
+
+## sort_clusters             
+      
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
