@@ -5,7 +5,7 @@ This repository contains code used for: Xiaoran Zhao, Shaorui Liu, Ruodi Yang, H
 ***        
               
              
-Scoring maturity of mouse postnatal intestinal epithelial(Epcam+) and mesenchymal(Pdgfra+) cells using PLHT see in https://github.com/Ruismart/PLHT           
+Scoring maturity of mouse postnatal intestinal epithelial(Epcam+) and mesenchymal(Pdgfra+) cells using PLHT: https://github.com/Ruismart/PLHT           
           
              
 ***        
